@@ -3,7 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -568,8 +568,9 @@ function calcState() {
   if (!S.calc) S.calc = { bill: '', cur: d.currency, tip: d.tipPct ?? 10, incl: false, mode: 'equal', n: Math.max(people().length, S.trip.people || 1), items: {}, payer: 'me' };
   return S.calc;
 }
+const diners = () => { const c = calcState(), sk = c.skip || {}; return people().filter((p) => !sk[p.id]); };
 function calcCompute() {
-  const c = calcState(), ps = people();
+  const c = calcState(), ps = diners();
   const bill = num(c.bill), pct = c.incl ? 0 : num(c.tip);
   const tip = bill * pct / 100, grand = bill + tip;
   let rows = [], warn = '';
@@ -579,7 +580,7 @@ function calcCompute() {
   } else {
     const sum = ps.reduce((a, p) => a + num(c.items[p.id]), 0), rest = bill - sum;
     if (rest < -0.01) warn = `ההזמנות יוצאות ${fmtN(-rest)} יותר מהחשבון – כדאי לבדוק`;
-    const restEach = rest > 0 ? rest / ps.length : 0;
+    const restEach = rest > 0 && ps.length ? rest / ps.length : 0;
     rows = ps.map((p) => { const base = num(c.items[p.id]) + restEach; return { id: p.id, name: p.name, base, tip: base * pct / 100 }; });
     if (rest > 0.01) warn = `${fmtN(rest)} לא שויכו לאף אחד (מנות משותפות?) – חולקו שווה בשווה`;
   }
@@ -596,8 +597,9 @@ function calcResultHTML() {
     <div class="facts" style="margin-top:12px"><div class="fact"><small>טיפ (${pct}%)</small><b>${money(tip)}</b></div><div class="fact"><small>סה"כ לשלם</small><b>${money(grand)}</b></div>
     <div class="fact wide"><small>בשקלים</small><b>₪${fmtN(grand * per, 0)}</b>${r > grand + 0.001 ? ` <span class="muted" style="font-size:13px">· אפשר לעגל ל-${money(r)}</span>` : ''}</div></div>`;
 }
+const personChip = (p, ctx, off) => `<button class="chip small-chip person-chip ${off ? 'off' : ''}" data-act="person-edit" data-id="${p.id}" data-ctx="${ctx}">${p.id === 'me' ? '🙋 ' : ''}${esc(p.name)} <span class="pen">✎</span></button>`;
 function viewRestaurant() {
-  const d = dest(), c = calcState(), ps = people();
+  const d = dest(), c = calcState(), ps = diners(), sk = c.skip || {};
   const tips = [0, 5, 10, 12.5, 15, 18, 20];
   return `<div class="card">
       <label style="margin-top:0">כמה יצא החשבון?</label>
@@ -610,10 +612,11 @@ function viewRestaurant() {
       <div class="row" style="margin-top:8px"><span class="muted" style="flex:none">אחר:</span><input inputmode="decimal" data-calc="tip" value="${esc(c.tip)}" style="max-width:90px"><span style="flex:none">%</span></div>`}
     </div>
     <div class="card"><h3>👥 איך מתחלקים?</h3>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="muted" style="flex:none">מי אוכל:</span>${people().map((p) => personChip(p, 'calc', sk[p.id])).join('')}<button class="chip small-chip" style="border-style:dashed" data-act="person-add" data-ctx="calc">+ להוסיף</button></div>
+      <p class="muted" style="font-size:12px;margin:-4px 0 10px">לוחצים על שם כדי לשנות, להוציא מהחשבון או למחוק</p>
       <div class="seg"><button class="${c.mode === 'equal' ? 'on' : ''}" data-act="calc-mode" data-k="equal">שווה בשווה</button><button class="${c.mode === 'items' ? 'on' : ''}" data-act="calc-mode" data-k="items">כל אחד מה שהזמין</button></div>
       ${c.mode === 'equal' ? `<div class="stepper" style="margin:4px 0"><button data-act="calc-n" data-d="1">+</button><b>${c.n}</b><button data-act="calc-n" data-d="-1">−</button></div><p class="muted" style="text-align:center;margin:0">סועדים</p>`
-      : `${ps.map((p) => `<div class="row" style="margin-bottom:8px"><b style="flex:.6">${esc(p.name)}</b><input inputmode="decimal" data-calc-item="${p.id}" value="${esc(c.items[p.id] || '')}" placeholder="כמה הזמין/ה"></div>`).join('')}
-         <button class="chip small-chip" style="border-style:dashed" data-act="person-add">+ להוסיף סועד</button>
+      : `${ps.map((p) => `<div class="row" style="margin-bottom:8px"><button class="diner-name" data-act="person-edit" data-id="${p.id}" data-ctx="calc">${esc(p.name)} <span class="pen">✎</span></button><input inputmode="decimal" data-calc-item="${p.id}" value="${esc(c.items[p.id] || '')}" placeholder="כמה הזמין/ה"></div>`).join('') || '<p class="muted">אף אחד לא מסומן כסועד – לוחצים על שם למעלה</p>'}
          <p class="muted" style="font-size:12px;margin:8px 0 0">מנות משותפות? משאירים אותן בחוץ – מה שלא שויך יתחלק שווה בשווה. הטיפ מתחלק לפי כמה כל אחד הזמין.</p>`}
     </div>
     <div class="section-title">כמה כל אחד משלם</div>
@@ -652,7 +655,7 @@ function viewMoney() {
     </div>
     <div class="section-title">מעקב הוצאות</div>
     <div class="card">
-      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="muted" style="flex:none">מי בטיול:</span>${ps.map((p) => `<button class="chip small-chip" data-act="person-edit" data-id="${p.id}">${p.id === 'me' ? '🙋 ' : ''}${esc(p.name)}</button>`).join('')}<button class="chip small-chip" style="border-style:dashed" data-act="person-add">+ להוסיף</button></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="muted" style="flex:none">מי בטיול:</span>${ps.map((p) => personChip(p, 'exp')).join('')}<button class="chip small-chip" style="border-style:dashed" data-act="person-add" data-ctx="exp">+ להוסיף</button></div>
       <div class="total"><span>סה"כ הוצאות</span><span style="direction:ltr">₪${fmtN(total, 0)}</span></div>
       <div class="row" style="margin-top:12px"><input id="exp-amt" inputmode="decimal" placeholder="סכום" style="flex:.6"><select id="exp-cur" style="flex:.8">${currencyOptions(d.currency)}</select></div>
       ${ps.length > 1 ? `<div class="row" style="margin-top:8px"><select id="exp-who">${ps.map((p) => `<option value="${p.id}" ${p.id === S.ui.lastWho ? 'selected' : ''}>שילם/ה: ${esc(p.name)}</option>`).join('')}</select><label class="tog"><input type="checkbox" id="exp-personal"> רק שלו/ה</label></div>` : ''}
@@ -980,18 +983,42 @@ document.addEventListener('click', async (e) => {
       undoToast('התמונה נמחקה', async () => { await dbPut(ph, 'photos'); PHOTOS.push(ph); }); break;
     }
     // people
-    case 'person-add': { const n = prompt('שם האדם שמצטרף לחשבון'); if (n && n.trim()) { people().push({ id: uid(), name: n.trim() }); save(); render(); } break; }
+    case 'person-add':
+      sheet(`<h2>➕ להוסיף אדם</h2><label>שם</label><input id="pa-name" placeholder="למשל: דנה" enterkeyhint="done" data-enter="person-add-save" data-ctx="${el.dataset.ctx || ''}"><button class="btn" style="margin-top:16px" data-act="person-add-save" data-ctx="${el.dataset.ctx || ''}">הוספה</button>`);
+      setTimeout(() => $('#pa-name') && $('#pa-name').focus(), 80); break;
+    case 'person-add-save': {
+      const v = ($('#pa-name') || {}).value; if (!v || !v.trim()) { toast('צריך לכתוב שם'); return; }
+      people().push({ id: uid(), name: v.trim() });
+      const c = calcState(); c.n = Math.max(c.n, diners().length);
+      save(); closeSheet(); render(); toast(`${v.trim()} נוסף/ה ✓`); break;
+    }
     case 'person-edit': {
-      const p = people().find((x) => x.id === el.dataset.id);
-      const used = S.expenses.some((e) => e.who === p.id);
-      sheet(`<h2>${esc(p.name)}</h2><label>שם</label><input id="pe-name" value="${esc(p.name)}"><button class="btn" style="margin-top:16px" data-act="person-save" data-id="${p.id}">שמירה</button>${p.id !== 'me' && !used ? `<button class="btn ghost danger-text" style="margin-top:6px" data-act="person-del" data-id="${p.id}">🗑️ הסרה מהטיול</button>` : ''}${used && p.id !== 'me' ? '<p class="muted" style="font-size:13px">אי אפשר להסיר מי שיש לו הוצאות רשומות</p>' : ''}`);
+      const p = people().find((x) => x.id === el.dataset.id); if (!p) return;
+      const ctx = el.dataset.ctx || 'exp', c = calcState(), sk = c.skip || {};
+      const nExp = S.expenses.filter((e) => (e.who || 'me') === p.id).length, others = people().filter((x) => x.id !== p.id);
+      sheet(`<h2>✏️ ${esc(p.name)}</h2>
+        <label>שם</label><input id="pe-name" value="${esc(p.name)}" enterkeyhint="done">
+        ${ctx === 'calc' ? `<label class="tog" style="margin-top:14px"><input type="checkbox" id="pe-incalc" ${sk[p.id] ? '' : 'checked'}> אוכל/ת איתנו בארוחה הזאת</label>` : ''}
+        ${nExp ? `<p class="muted" style="font-size:13px;margin:12px 0 0">💸 ${nExp === 1 ? 'הוצאה אחת רשומה' : nExp + ' הוצאות רשומות'} על ${esc(p.name)}</p>` : ''}
+        <button class="btn" style="margin-top:16px" data-act="person-save" data-id="${p.id}" data-ctx="${ctx}">שמירה</button>
+        ${others.length ? `<button class="btn ghost danger-text" style="margin-top:6px" data-act="person-del" data-id="${p.id}">🗑️ מחיקה מהטיול</button>` : '<p class="muted" style="font-size:13px;text-align:center">צריך לפחות אדם אחד בטיול</p>'}`);
       break;
     }
-    case 'person-save': { const p = people().find((x) => x.id === el.dataset.id); const v = $('#pe-name').value.trim(); if (v) p.name = v; save(); closeSheet(); render(); break; }
+    case 'person-save': {
+      const p = people().find((x) => x.id === el.dataset.id); const v = $('#pe-name').value.trim(); if (v) p.name = v;
+      if (el.dataset.ctx === 'calc' && $('#pe-incalc')) { const c = calcState(); c.skip = c.skip || {}; if ($('#pe-incalc').checked) delete c.skip[p.id]; else c.skip[p.id] = true; c.n = Math.max(1, diners().length); }
+      save(); closeSheet(); render(); toast('נשמר ✓'); break;
+    }
     case 'person-del': {
       const i = people().findIndex((x) => x.id === el.dataset.id), p = S.people[i];
-      if (!await ask({ title: `להסיר את ${p.name}?`, text: 'מרשימת האנשים בטיול.', ok: 'הסרה' })) return;
-      S.people.splice(i, 1); save(); closeSheet(); render(); undoToast(`${p.name} הוסר/ה`, () => { S.people.splice(i, 0, p); }); break;
+      const moved = S.expenses.filter((e) => (e.who || 'me') === p.id), to = S.people.find((x) => x.id !== p.id);
+      if (!await ask({ title: `למחוק את ${p.name}?`, text: moved.length === 1 ? `ההוצאה של ${p.name} תועבר ל${to.name}, כדי שהסכום הכולל לא ישתנה.` : moved.length ? `${moved.length} ההוצאות של ${p.name} יועברו ל${to.name}, כדי שהסכום הכולל לא ישתנה.` : 'מרשימת האנשים בטיול ובמחשבון המסעדה.' })) return;
+      const c = calcState(), item = c.items[p.id], skipped = (c.skip || {})[p.id], payer = c.payer;
+      moved.forEach((e) => (e.who = to.id)); S.people.splice(i, 1); delete c.items[p.id]; if (c.skip) delete c.skip[p.id]; if (c.payer === p.id) c.payer = to.id;
+      if (S.ui.lastWho === p.id) S.ui.lastWho = to.id; c.n = Math.max(1, Math.min(c.n, diners().length || 1));
+      save(); closeSheet(); render();
+      undoToast(`${p.name} נמחק/ה`, () => { S.people.splice(i, 0, p); moved.forEach((e) => (e.who = p.id)); if (item !== undefined) c.items[p.id] = item; if (skipped) { c.skip = c.skip || {}; c.skip[p.id] = true; } c.payer = payer; });
+      break;
     }
     // dictionary
     case 'speak': speak(el.dataset.t); break;
