@@ -1,4 +1,4 @@
-/* טיול בכיס – Travel PWA. All data stays on the device (localStorage + IndexedDB). */
+/* ראש שקט – Travel PWA. All data stays on the device (localStorage + IndexedDB). */
 (() => {
 'use strict';
 
@@ -233,7 +233,7 @@ function renderOnboarding() {
   const steps = Array.from({ length: total }, (_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('');
   let body = '';
   if (st === 0) {
-    body = `<div class="welcome-emoji">✈️</div><h1>טיול בכיס</h1><p class="lead">כל הטיול באפליקציה אחת: לו"ז, רשימת ציוד, כרטיסים, ממיר מטבע, מילון וטיפים.<br>הכל נשמר רק אצלך בטלפון ועובד גם בלי אינטרנט.</p>
+    body = `<div class="welcome-emoji">✈️</div><h1>ראש שקט</h1><p class="muted" style="margin:-2px 0 10px;letter-spacing:.08em">ROSHAKET</p><p class="lead">כל הטיול באפליקציה אחת: לו"ז, רשימת ציוד, כרטיסים, ממיר מטבע, מילון וטיפים.<br>הכל נשמר רק אצלך בטלפון ועובד גם בלי אינטרנט.</p>
       <label>איך קוראים לך? (לא חובה)</label><input data-ob="name" value="${esc(d.name)}" placeholder="השם שלך">`;
   } else if (st === 1) {
     body = `<h1>לאן טסים? 🌍</h1><p class="lead">בוחרים יעד ואני מכין לך הכל</p><div class="dest-grid">` +
@@ -499,7 +499,7 @@ function openSettings() {
     <div class="card"><h3>💾 גיבוי</h3><p class="muted" style="margin:0 0 10px">כל המידע שמור רק בטלפון הזה. אפשר לשמור קובץ גיבוי ולשחזר ממנו, למשל במכשיר אחר.</p>
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
     <div class="card"><button class="btn danger" data-act="new-trip">🗑️ מחיקה והתחלת טיול חדש</button></div>
-    <p class="muted" style="text-align:center;font-size:12px">טיול בכיס · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת</p>`);
+    <p class="muted" style="text-align:center;font-size:12px">ראש שקט · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת</p>`);
 }
 function editItem(di, ii) {
   const it = S.itinerary[di].items[ii];
