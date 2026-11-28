@@ -9,13 +9,13 @@
 <p align="center"><b>טסים עם ראש שקט.</b><br>לו"ז, כרטיסי טיסה, הוצאות, מחשבון מסעדה, מילון וטיפים – הכל באפליקציה אחת.</p>
 
 <p align="center">
-  <a href="https://carmelbd.github.io/Roshaket/"><img src="https://img.shields.io/badge/%D7%9C%D7%A4%D7%AA%D7%99%D7%97%D7%AA%20%D7%94%D7%90%D7%A4%D7%9C%D7%99%D7%A7%D7%A6%D7%99%D7%94-%E2%86%90-ff6b4a?style=for-the-badge" alt="לפתיחת האפליקציה"></a>
+  <a href="https://carmelbd.github.io/Roshaket/"><img src="https://img.shields.io/badge/Open%20the%20App-%E2%9C%88%EF%B8%8F-ff6b4a?style=for-the-badge" alt="לפתיחת האפליקציה"></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/%D7%97%D7%99%D7%A0%D7%9D-100%25-18a058?style=flat-square" alt="חינם">
-  <img src="https://img.shields.io/badge/%D7%91%D7%9C%D7%99%20%D7%94%D7%A8%D7%A9%D7%9E%D7%94-%E2%9C%93-1f6feb?style=flat-square" alt="בלי הרשמה">
-  <img src="https://img.shields.io/badge/%D7%A2%D7%95%D7%91%D7%93%20%D7%91%D7%9C%D7%99%20%D7%90%D7%99%D7%A0%D7%98%D7%A8%D7%A0%D7%98-%E2%9C%93-8e44ad?style=flat-square" alt="עובד בלי אינטרנט">
+  <img src="https://img.shields.io/badge/Free-100%25-18a058?style=flat-square" alt="חינם">
+  <img src="https://img.shields.io/badge/No%20sign--up-%E2%9C%93-1f6feb?style=flat-square" alt="בלי הרשמה">
+  <img src="https://img.shields.io/badge/Works%20offline-%E2%9C%93-8e44ad?style=flat-square" alt="עובד בלי אינטרנט">
   <img src="https://img.shields.io/badge/iPhone%20%7C%20Android-PWA-ff9a5a?style=flat-square" alt="iPhone | Android">
 </p>
 
