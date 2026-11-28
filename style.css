@@ -4,7 +4,7 @@
   --ink: #1c2330;
   --muted: #6b7280;
   --line: #e7e2da;
-  --accent: #ff6b4a;
+  --accent: #ff7a59;
   --accent-soft: #ffe8e1;
   --sky: #1f6feb;
   --sky-soft: #e3eefe;
@@ -333,3 +333,56 @@ input, select, textarea { background: rgba(255, 255, 255, .8); }
     #1a2238;
   border-color: rgba(255, 255, 255, .08);
 }
+
+/* ===== "Are you sure?" dialog ===== */
+.ask-bg { position: fixed; inset: 0; z-index: 90; background: rgba(15, 18, 30, .45); display: grid; place-items: center; padding: 24px;
+  opacity: 0; transition: opacity .18s; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.ask-bg.on { opacity: 1; }
+.ask { width: 100%; max-width: 340px; background: var(--bg); background-image: var(--bg-art); border-radius: 24px; padding: 22px 18px 16px; text-align: center;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .45); transform: scale(.94); transition: transform .18s; border: 1px solid var(--glass-border); }
+.ask-bg.on .ask { transform: none; }
+.ask-ic { font-size: 40px; line-height: 1; margin-bottom: 8px; }
+.ask h3 { font-size: 19px; margin: 0 0 6px; }
+.ask p { color: var(--muted); font-size: 15px; margin: 0 0 4px; word-break: break-word; }
+.ask-b { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.btn.danger-solid { background: #e5484d; color: #fff; }
+.btn.danger-text { color: #d93a3f; font-weight: 600; font-size: 15px; }
+:root[data-theme="dark"] .btn.danger-text { color: #ff8a80; }
+
+/* ===== Undo bar ===== */
+.undo { position: fixed; left: 12px; right: 12px; bottom: calc(80px + var(--safe-bottom)); z-index: 80; max-width: 536px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ink); color: var(--bg);
+  padding: 10px 10px 10px 16px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  transform: translateY(160%); opacity: 0; transition: transform .35s cubic-bezier(.2, .9, .3, 1.2), opacity .25s; pointer-events: none; }
+.undo.on { transform: none; opacity: 1; pointer-events: auto; }
+.undo span { font-weight: 600; font-size: 15px; }
+.undo button { color: var(--accent); font-weight: 800; font-size: 15px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .08); }
+
+/* ===== Trip switcher ===== */
+.topbar h1 { font-size: 24px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip-pill { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 12px; border-radius: 999px; font-size: 15px;
+  background: var(--glass); border: 1px solid var(--glass-border); box-shadow: 0 4px 14px -6px rgba(70, 40, 110, .25);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); max-width: 46vw; }
+.trip-pill b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trip-pill i { font-style: normal; font-size: 11px; font-weight: 800; background: var(--accent); color: #fff; border-radius: 99px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 4px; }
+.trip-pill span { color: var(--muted); font-size: 12px; }
+.trip-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+.trip-main { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; text-align: right;
+  background: var(--glass); border: 1.5px solid var(--glass-border); }
+.trip-row.cur .trip-main { border-color: var(--accent); background: var(--accent-soft); }
+.trip-flag { font-size: 30px; }
+.trip-main .grow { flex: 1; display: flex; flex-direction: column; }
+.trip-main b { font-size: 17px; }
+.trip-main small { color: var(--muted); font-size: 13px; }
+.trip-cur { color: var(--accent); font-weight: 800; font-size: 13px; }
+.trip-go { color: var(--muted); font-size: 18px; }
+.trip-del { width: 48px; border-radius: 16px; background: var(--glass); border: 1px solid var(--glass-border); font-size: 18px; }
+
+/* ===== Logo ===== */
+.ob-logo { text-align: center; margin: 4px 0 14px; }
+.ob-logo .lm { width: 168px; clip-path: inset(0 0 8% 0); }
+.ob-logo .lw { width: 220px; display: block; margin: -6px auto 0; }
+.set-logo { text-align: center; margin: 18px 0 4px; }
+.set-logo img { width: 54px; clip-path: inset(0 0 8% 0); }
+.set-logo .lw { width: 120px; display: block; margin: 0 auto; }
+:root[data-theme="dark"] .ob-logo .lw, :root[data-theme="dark"] .set-logo .lw { filter: brightness(0) invert(1) opacity(.9); }

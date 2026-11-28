@@ -73,6 +73,60 @@ function tripDays() {
   return out.slice(0, 60);
 }
 
+// ---------- "are you sure?" dialog + undo ----------
+function ask({ title, text = '', ok = 'מחיקה', icon = '🗑️', danger = true }) {
+  return new Promise((res) => {
+    const bg = document.createElement('div'); bg.className = 'ask-bg';
+    bg.innerHTML = `<div class="ask" role="alertdialog"><div class="ask-ic">${icon}</div><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}<div class="ask-b"><button class="btn secondary" data-ask="0">ביטול</button><button class="btn ${danger ? 'danger-solid' : ''}" data-ask="1">${esc(ok)}</button></div></div>`;
+    const done = (v) => { bg.classList.remove('on'); setTimeout(() => bg.remove(), 200); res(v); };
+    bg.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-ask]'); if (b) done(b.dataset.ask === '1'); else if (e.target === bg) done(false); });
+    document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
+  });
+}
+let undoT;
+function undoToast(msg, restore) {
+  let el = $('#undo');
+  if (!el) { el = document.createElement('div'); el.id = 'undo'; el.className = 'undo'; document.body.appendChild(el); }
+  el.innerHTML = `<span>${esc(msg)}</span><button>↩️ ביטול</button>`;
+  el.querySelector('button').onclick = async (e) => { e.stopPropagation(); clearTimeout(undoT); el.classList.remove('on'); await restore(); save(); render(); toast('שוחזר ✓'); };
+  el.classList.add('on'); clearTimeout(undoT); undoT = setTimeout(() => el.classList.remove('on'), 6000);
+}
+
+// ---------- multiple trips ----------
+const TRIP_KEYS = ['trip', 'itinerary', 'packing', 'flight', 'expenses', 'people', 'notes', 'calc', 'myTips', 'phrasesMine', 'weather'];
+const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+function tripSnap() { const o = {}; TRIP_KEYS.forEach((k) => (o[k] = clone(S[k]) ?? null)); return o; }
+function clearTripKeys() { const b = blank(); TRIP_KEYS.forEach((k) => { if (k in b) S[k] = b[k]; else delete S[k]; }); }
+function useTrip(id) { const t = S.trips[id]; delete S.trips[id]; clearTripKeys(); Object.assign(S, t); S.curTrip = id; S.conv.cur = null; S.ui.dykOrder = null; S.ui.tab = 'home'; }
+const docTrip = (d) => d.trip || S.legacyTrip;
+function tripInfo(t) { const dd = D[t.dest]; return { flag: dd ? dd.flag : '🌍', city: dd ? dd.city : (t.custom && t.custom.city) || 'יעד' }; }
+function tripStatus(t) {
+  const a = pd(t.from), b = pd(t.to), n = today0(); if (!a) return '';
+  if (n < a) { const x = dayDiff(n, a); return x === 1 ? 'מחר! 🧳' : `בעוד ${x} ימים`; }
+  return n <= b ? 'עכשיו ✈️' : 'היה 💭';
+}
+async function switchTrip(id) {
+  closeSheet(); if (id === S.curTrip || !S.trips[id]) return;
+  S.trips[S.curTrip] = tripSnap(); useTrip(id);
+  saveNow(); await loadDocs(); render(); refreshWeather(); refreshRates(); toast(`עברת לטיול ל${dest().city} ✓`);
+}
+async function deleteTrip(id) {
+  const isCur = id === S.curTrip, t = isCur ? S.trip : S.trips[id] && S.trips[id].trip; if (!t) return;
+  if (!await ask({ title: `למחוק את הטיול ל${tripInfo(t).city}?`, text: 'כל המידע, המסמכים והתמונות של הטיול הזה יימחקו לתמיד.', ok: 'מחיקת הטיול' })) return;
+  for (const st of ['docs', 'photos']) for (const d of await dbAll(st)) if (docTrip(d) === id) await dbDel(d.id, st);
+  if (!isCur) { delete S.trips[id]; saveNow(); openTrips(); toast('הטיול נמחק'); return; }
+  const others = Object.entries(S.trips).sort((a, b) => String(b[1].trip.from).localeCompare(String(a[1].trip.from)));
+  if (others.length) useTrip(others[0][0]); else { const name = S.trip.name; clearTripKeys(); S.curTrip = null; S.ui.lastName = name; }
+  saveNow(); await loadDocs(); closeSheet(); render(); toast('הטיול נמחק');
+}
+function openTrips() {
+  const list = [[S.curTrip, S.trip, true], ...Object.entries(S.trips).map(([id, x]) => [id, x.trip, false])].filter((x) => x[1]);
+  list.sort((a, b) => b[2] - a[2] || String(b[1].from).localeCompare(String(a[1].from)));
+  sheet(`<h2>🧳 הטיולים שלי</h2><p class="muted" style="margin:0 0 12px">לוחצים על טיול כדי לעבור אליו. כל טיול נשמר בנפרד – עם הלו"ז, ההוצאות, המסמכים והתמונות שלו.</p>
+    ${list.map(([id, t, cur]) => { const L = tripInfo(t), st = tripStatus(t); return `<div class="trip-row ${cur ? 'cur' : ''}"><button class="trip-main" data-act="trip-go" data-id="${id}"><span class="trip-flag">${L.flag}</span><span class="grow"><b>${esc(L.city)}</b><small>${fmtD(t.from)}–${fmtD(t.to)}${t.from ? '.' + String(pd(t.from).getFullYear()).slice(2) : ''}${st ? ' · ' + st : ''}</small></span>${cur ? '<span class="trip-cur">✓ פתוח</span>' : '<span class="trip-go">←</span>'}</button><button class="trip-del" data-act="trip-del" data-id="${id}" aria-label="מחיקת הטיול">🗑️</button></div>`; }).join('')}
+    <button class="btn" style="margin-top:10px" data-act="trip-new">➕ טיול חדש</button>`);
+}
+
 let toastT;
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); }
 
@@ -207,7 +261,7 @@ async function dbAll(st = 'docs') { const d = await db(); return new Promise((re
 async function dbPut(o, st = 'docs') { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction(st, 'readwrite'); tx.objectStore(st).put(o); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function dbDel(id, st = 'docs') { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction(st, 'readwrite'); tx.objectStore(st).delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 let DOCS = [], PHOTOS = [];
-async function loadDocs() { try { DOCS = await dbAll('docs'); PHOTOS = await dbAll('photos'); } catch (e) { DOCS = []; PHOTOS = []; } }
+async function loadDocs() { try { DOCS = (await dbAll('docs')).filter((d) => docTrip(d) === S.curTrip); PHOTOS = (await dbAll('photos')).filter((d) => docTrip(d) === S.curTrip); } catch (e) { DOCS = []; PHOTOS = []; } }
 
 function loadImg(file) { return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { res(im); }; im.onerror = rej; im.src = u; }); }
 function toCanvas(im, max) { const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c; }
@@ -215,7 +269,7 @@ const canvasBlob = (c, q) => new Promise((r) => c.toBlob(r, 'image/jpeg', q));
 async function addFiles(files) {
   for (const f of files) {
     try {
-      const doc = { id: uid(), name: (f.name || 'מסמך').replace(/\.[^.]+$/, ''), added: Date.now() };
+      const doc = { id: uid(), trip: S.curTrip, name: (f.name || 'מסמך').replace(/\.[^.]+$/, ''), added: Date.now() };
       if (f.type === 'application/pdf') { doc.type = 'pdf'; doc.blob = f; doc.thumb = ''; }
       else { const im = await loadImg(f); doc.type = 'img'; doc.blob = await canvasBlob(toCanvas(im, 2200), 0.88); doc.thumb = toCanvas(im, 360).toDataURL('image/jpeg', 0.7); }
       if (/^(image|IMG|photo)/i.test(doc.name) || !doc.name) doc.name = 'מסמך ' + (DOCS.length + 1);
@@ -230,7 +284,7 @@ async function addPhotos(files) {
   for (const f of files) {
     try {
       const im = await loadImg(f);
-      const ph = { id: uid(), added: Date.now(), taken: f.lastModified || Date.now(), star: S.ui.gal === 'star', caption: '',
+      const ph = { id: uid(), trip: S.curTrip, added: Date.now(), taken: f.lastModified || Date.now(), star: S.ui.gal === 'star', caption: '',
         blob: await canvasBlob(toCanvas(im, 1800), 0.85), thumb: toCanvas(im, 320).toDataURL('image/jpeg', 0.7) };
       await dbPut(ph, 'photos'); PHOTOS.push(ph); n++;
     } catch (e) {}
@@ -303,9 +357,9 @@ function balances() {
 
 // ---------- onboarding ----------
 let OB = null; // { step, data, editing }
-function startOnboarding(editing) {
-  const t = S.trip || {};
-  OB = { step: editing ? 1 : 0, editing, data: { name: t.name || '', dest: t.dest || '', custom: Object.assign({ city: '', country: '', currency: 'EUR' }, t.custom), from: t.from || '', to: t.to || '', people: t.people || 2, company: t.company || 'couple', interests: (t.interests || []).slice() } };
+function startOnboarding(editing, newTrip) {
+  const t = newTrip ? {} : S.trip || {};
+  OB = { step: editing || newTrip ? 1 : 0, editing, newTrip, data: { name: (S.trip && S.trip.name) || S.ui.lastName || '', dest: t.dest || '', custom: Object.assign({ city: '', country: '', currency: 'EUR' }, t.custom), from: t.from || '', to: t.to || '', people: t.people || 2, company: t.company || 'couple', interests: (t.interests || []).slice() } };
   render();
 }
 function obValid() {
@@ -322,10 +376,10 @@ function renderOnboarding() {
   const steps = Array.from({ length: total }, (_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('');
   let body = '';
   if (st === 0) {
-    body = `<div class="welcome-emoji">✈️</div><h1>ראש שקט</h1><p class="muted" style="margin:-2px 0 10px;letter-spacing:.08em">ROSHAKET</p><p class="lead">כל הטיול באפליקציה אחת: לו"ז, רשימת ציוד, כרטיסים, ממיר מטבע, מילון וטיפים.<br>הכל נשמר רק אצלך בטלפון ועובד גם בלי אינטרנט.</p>
+    body = `<div class="ob-logo"><img class="lm" src="img/logo-mark.png" alt=""><img class="lw" src="img/logo-word.png" alt="Roshaket – טסים בראש שקט"></div><p class="lead" style="text-align:center">כל הטיול באפליקציה אחת: לו"ז, רשימת ציוד, כרטיסים, ממיר מטבע, מילון וטיפים.<br>הכל נשמר רק אצלך בטלפון ועובד גם בלי אינטרנט.</p>
       <label>איך קוראים לך? (לא חובה)</label><input data-ob="name" value="${esc(d.name)}" placeholder="השם שלך">`;
   } else if (st === 1) {
-    body = `<h1>לאן טסים? 🌍</h1><p class="lead">בוחרים יעד ואני מכין לך הכל</p><div class="dest-grid">` +
+    body = `<h1>${OB.newTrip ? 'טיול חדש! לאן? 🌍' : 'לאן טסים? 🌍'}</h1><p class="lead">בוחרים יעד ואני מכין לך הכל</p><div class="dest-grid">` +
       window.DEST_ORDER.map((k) => `<button class="dest ${d.dest === k ? 'on' : ''}" data-act="ob-dest" data-k="${k}"><span class="f">${D[k].flag}</span>${D[k].city}</button>`).join('') +
       `<button class="dest ${d.dest === 'custom' ? 'on' : ''}" data-act="ob-dest" data-k="custom"><span class="f">✏️</span>יעד אחר</button></div>` +
       (d.dest === 'custom' ? `<div class="card" style="margin-top:14px"><label>עיר</label><input data-ob="custom.city" value="${esc(d.custom.city)}" placeholder="למשל: ליסבון">
@@ -347,16 +401,19 @@ function renderOnboarding() {
   }
   const last = st === total - 1;
   return `<div class="ob"><div class="steps">${steps}</div><div class="body">${body}</div>
-    <div class="nav">${st > (OB.editing ? 1 : 0) ? '<button class="btn secondary" style="flex:.5" data-act="ob-back">חזרה</button>' : OB.editing ? '<button class="btn ghost" style="flex:.5" data-act="ob-cancel">ביטול</button>' : ''}
+    <div class="nav">${st > (OB.editing || OB.newTrip ? 1 : 0) ? '<button class="btn secondary" style="flex:.5" data-act="ob-back">חזרה</button>' : OB.editing || OB.newTrip ? '<button class="btn ghost" style="flex:.5" data-act="ob-cancel">ביטול</button>' : ''}
     <button class="btn" data-act="ob-next" ${obValid() ? '' : 'disabled style="opacity:.45"'}>${st === 0 ? 'יאללה, מתחילים' : last ? (OB.editing ? 'שמירה' : 'בנה לי את הטיול 🚀') : 'המשך'}</button></div></div>`;
 }
-function finishOnboarding() {
-  const d = OB.data, prev = S.trip, editing = OB.editing;
+async function finishOnboarding() {
+  const d = OB.data, editing = OB.editing;
+  if (OB.newTrip && S.trip) { S.trips[S.curTrip] = tripSnap(); clearTripKeys(); S.curTrip = uid(); DOCS = []; PHOTOS = []; S.conv.cur = null; S.ui.dykOrder = null; }
+  if (!S.curTrip) S.curTrip = uid();
+  const prev = S.trip;
   S.trip = { name: d.name.trim(), dest: d.dest, custom: d.dest === 'custom' ? d.custom : null, from: d.from, to: d.to, people: d.people, company: d.company, interests: d.interests };
   const changedCore = !prev || prev.dest !== d.dest || prev.from !== d.from || prev.to !== d.to || (prev.interests || []).join() !== d.interests.join() || prev.company !== d.company;
   if (!editing) { S.itinerary = genItinerary(); S.packing = genPacking(); S.conv.cur = null; }
   else if (changedCore) {
-    if (confirm('לבנות מחדש את הלו"ז ואת רשימת הציוד לפי הפרטים החדשים?\n(מה שהוספת ידנית יימחק. "ביטול" ישאיר את הקיים)')) { S.itinerary = genItinerary(); S.packing = genPacking(); }
+    if (await ask({ title: 'לבנות מחדש את הלו"ז ורשימת הציוד?', text: 'לפי הפרטים החדשים. מה שהוספת ידנית יימחק. "ביטול" ישאיר את הקיים.', ok: 'בנה מחדש', icon: '🔄', danger: false })) { S.itinerary = genItinerary(); S.packing = genPacking(); }
     else { const old = Object.fromEntries(S.itinerary.map((x) => [x.date, x])); S.itinerary = tripDays().map((date) => old[date] || { date, items: [] }); }
     if (prev.dest !== d.dest) { S.conv.cur = null; S.weather = null; }
   }
@@ -666,7 +723,8 @@ function render() {
   if (!S.trip) { startOnboarding(false); return; }
   const d = dest(), tab = S.ui.tab in VIEWS ? S.ui.tab : 'home';
   const y = tab === render.lastTab ? window.scrollY : 0;
-  root.innerHTML = `<div class="topbar"><h1>${TITLES[tab](d)}</h1>${tab === 'home' ? `<button class="icon-btn" data-act="theme-toggle" aria-label="מצב לילה">${document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'}</button><button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button>` : `<span style="font-size:26px">${d.flag}</span>`}</div>${VIEWS[tab][2]()}`;
+  const nTrips = Object.keys(S.trips || {}).length + 1;
+  root.innerHTML = `<div class="topbar"><h1>${TITLES[tab](d)}</h1><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button>${tab === 'home' ? `<button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button>` : ''}</div>${VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
   tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="ti">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
   window.scrollTo(0, y); render.lastTab = tab;
@@ -707,7 +765,9 @@ function openSettings() {
     <div class="card"><div class="row"><div><h3 style="margin:0">💡 חלונית "הידעתם?"</h3><p class="muted" style="margin:2px 0 0;font-size:13px">טיפ או עובדה מעניינת בכל פתיחה</p></div><button class="btn small ${S.ui.dykOff ? 'secondary' : ''}" style="flex:none" data-act="dyk-set">${S.ui.dykOff ? 'כבוי' : 'פעיל'}</button></div></div>
     <div class="card"><h3>💾 גיבוי</h3><p class="muted" style="margin:0 0 10px">כל המידע שמור רק בטלפון הזה. אפשר לשמור קובץ גיבוי ולשחזר ממנו, למשל במכשיר אחר.</p>
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
-    <div class="card"><button class="btn danger" data-act="new-trip">🗑️ מחיקה והתחלת טיול חדש</button></div>
+    <div class="card"><div class="grid2"><button class="btn secondary" data-act="trips">🧳 הטיולים שלי</button><button class="btn secondary" data-act="trip-new">➕ טיול חדש</button></div>
+      <button class="btn ghost danger-text" style="margin-top:6px" data-act="trip-del" data-id="${S.curTrip}">🗑️ מחיקת הטיול הזה</button></div>
+    <div class="set-logo"><img src="img/logo-mark.png" alt=""><img class="lw" src="img/logo-word.png" alt="Roshaket"></div>
     <p class="muted" style="text-align:center;font-size:12px">ראש שקט · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
 }
 function editItem(di, ii) {
@@ -717,7 +777,8 @@ function editItem(di, ii) {
     <label>מה עושים</label><input id="e-title" value="${esc(it.title)}">
     <label>הערה</label><input id="e-note" value="${esc(it.note)}" placeholder="כתובת, מחיר, הזמנה...">
     <label>להעביר ליום</label><select id="e-day">${S.itinerary.map((d, i) => `<option value="${i}" ${i === di ? 'selected' : ''}>יום ${i + 1} · ${fmtDay(d.date)}</option>`).join('')}</select>
-    <div class="grid2" style="margin-top:16px"><button class="btn danger" data-act="it-del" data-d="${di}" data-i="${ii}">מחיקה</button><button class="btn" data-act="it-save" data-d="${di}" data-i="${ii}">שמירה</button></div>`);
+    <button class="btn" style="margin-top:18px" data-act="it-save" data-d="${di}" data-i="${ii}">שמירה</button>
+    <button class="btn ghost danger-text" style="margin-top:6px" data-act="it-del" data-d="${di}" data-i="${ii}">🗑️ מחיקת הפעילות</button>`);
 }
 function insertSorted(items, item) {
   if (!item.time) { items.push(item); return; }
@@ -747,8 +808,10 @@ function openPhoto(id) {
 function closeViewer() { const v = $('#viewer'); if (v) { URL.revokeObjectURL(v.dataset.url); v.remove(); } }
 
 async function exportBackup() {
-  const docs = await Promise.all(DOCS.map((d) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ ...d, blob: undefined, data: r.result }); r.readAsDataURL(d.blob); })));
-  const photos = await Promise.all(PHOTOS.map((d) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ ...d, blob: undefined, data: r.result }); r.readAsDataURL(d.blob); })));
+  saveNow();
+  const allDocs = await dbAll('docs'), allPhotos = await dbAll('photos');
+  const docs = await Promise.all(allDocs.map((d) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ ...d, blob: undefined, data: r.result }); r.readAsDataURL(d.blob); })));
+  const photos = await Promise.all(allPhotos.map((d) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ ...d, blob: undefined, data: r.result }); r.readAsDataURL(d.blob); })));
   const blob = new Blob([JSON.stringify({ app: 'trip-pocket', state: S, docs, photos })], { type: 'application/json' });
   const name = `trip-backup-${iso(new Date())}.json`;
   const file = new File([blob], name, { type: 'application/json' });
@@ -759,15 +822,12 @@ async function importBackup(file) {
   try {
     const j = JSON.parse(await file.text());
     if (j.app !== 'trip-pocket' || !j.state) throw new Error('bad');
-    if (!confirm('לשחזר מהגיבוי? המידע הנוכחי יוחלף.')) return;
-    S = Object.assign(blank(), j.state); saveNow();
-    for (const d of DOCS) await dbDel(d.id);
-    DOCS = [];
-    for (const d of j.docs || []) { const blob = await (await fetch(d.data)).blob(); const o = { ...d, blob }; delete o.data; await dbPut(o); DOCS.push(o); }
-    for (const d of PHOTOS) await dbDel(d.id, 'photos');
-    PHOTOS = [];
-    for (const d of j.photos || []) { const blob = await (await fetch(d.data)).blob(); const o = { ...d, blob }; delete o.data; await dbPut(o, 'photos'); PHOTOS.push(o); }
-    applyTheme();
+    if (!await ask({ title: 'לשחזר מהגיבוי?', text: 'כל המידע הנוכחי באפליקציה יוחלף במה שבקובץ.', ok: 'שחזור', icon: '💾', danger: false })) return;
+    S = Object.assign(blank(), j.state); migrate(); saveNow();
+    for (const st of ['docs', 'photos']) for (const d of await dbAll(st)) await dbDel(d.id, st);
+    for (const d of j.docs || []) { const blob = await (await fetch(d.data)).blob(); const o = { ...d, blob }; delete o.data; await dbPut(o); }
+    for (const d of j.photos || []) { const blob = await (await fetch(d.data)).blob(); const o = { ...d, blob }; delete o.data; await dbPut(o, 'photos'); }
+    await loadDocs(); applyTheme();
     closeSheet(); render(); toast('שוחזר בהצלחה ✓');
   } catch (e) { toast('הקובץ לא תקין'); }
 }
@@ -804,14 +864,16 @@ document.addEventListener('click', async (e) => {
     case 'close-taxi': $('#taxi').remove(); break;
     case 'sos': openSOS(); break;
     case 'edit-trip': closeSheet(); startOnboarding(true); break;
-    case 'new-trip':
-      if (!confirm('למחוק את כל המידע של הטיול הזה ולהתחיל מחדש?')) return;
-      for (const d of DOCS) await dbDel(d.id);
-      for (const d of PHOTOS) await dbDel(d.id, 'photos');
-      DOCS = []; PHOTOS = []; S = blank(); saveNow(); applyTheme(); closeSheet(); render(); break;
+    case 'trips': openTrips(); break;
+    case 'trip-go': switchTrip(el.dataset.id); break;
+    case 'trip-new': closeSheet(); startOnboarding(false, true); break;
+    case 'trip-del': deleteTrip(el.dataset.id); break;
     case 'export': exportBackup(); break;
     // plan
-    case 'regen-plan': if (confirm('לבנות מחדש את הלו"ז? השינויים שעשית יימחקו.')) { S.itinerary = genItinerary(); save(); render(); toast('הלו"ז נבנה מחדש ✓'); } break;
+    case 'regen-plan': {
+      if (!await ask({ title: 'לבנות מחדש את הלו"ז?', text: 'השינויים שעשית בלו"ז יוחלפו בלו"ז חדש.', ok: 'בנה מחדש', icon: '🔄', danger: false })) return;
+      const old = clone(S.itinerary); S.itinerary = genItinerary(); save(); render(); undoToast('הלו"ז נבנה מחדש', () => { S.itinerary = old; }); break;
+    }
     case 'it-done': it()[ii].done = !it()[ii].done; save(); render(); break;
     case 'it-up': if (ii > 0) { const x = it(); [x[ii - 1], x[ii]] = [x[ii], x[ii - 1]]; save(); render(); } else if (di > 0) { const x = it().splice(ii, 1)[0]; S.itinerary[di - 1].items.push(x); save(); render(); } break;
     case 'it-down': { const x = it(); if (ii < x.length - 1) { [x[ii + 1], x[ii]] = [x[ii], x[ii + 1]]; save(); render(); } else if (di < S.itinerary.length - 1) { const m = x.splice(ii, 1)[0]; S.itinerary[di + 1].items.unshift(m); save(); render(); } break; }
@@ -822,7 +884,10 @@ document.addEventListener('click', async (e) => {
       if (nd !== di || item.time) insertSorted(S.itinerary[nd].items, item); else S.itinerary[nd].items.splice(ii, 0, item);
       save(); closeSheet(); render(); break;
     }
-    case 'it-del': it().splice(ii, 1); save(); closeSheet(); render(); break;
+    case 'it-del': {
+      const item = it()[ii]; if (!await ask({ title: 'למחוק את הפעילות?', text: item.title })) return;
+      it().splice(ii, 1); save(); closeSheet(); render(); undoToast('הפעילות נמחקה', () => { S.itinerary[di].items.splice(ii, 0, item); }); break;
+    }
     case 'add-item': {
       const inp = $('#a-' + di), t = $('#t-' + di), v = inp.value.trim(); if (!v) { inp.focus(); return; }
       insertSorted(it(), { id: uid(), time: t.value, title: v, note: '', done: false }); save(); render(); toast('נוסף ✓'); break;
@@ -835,13 +900,25 @@ document.addEventListener('click', async (e) => {
     case 'idea-to': S.itinerary[di].items.splice(Math.max(0, S.itinerary[di].items.length - (di === S.itinerary.length - 1 ? 1 : 0)), 0, { id: uid(), time: '', title: el.dataset.t, note: el.dataset.n, done: false }); save(); closeSheet(); render(); toast(`נוסף ליום ${di + 1} ✓`); break;
     // packing
     case 'pack-tog': { const x = S.packing.find((p) => p.id === el.dataset.id); x.on = !x.on; save(); render(); if (S.packing.every((p) => p.on)) toast('הכל ארוז! 🎉'); break; }
-    case 'pack-del': S.packing = S.packing.filter((p) => p.id !== el.dataset.id); save(); render(); break;
+    case 'pack-del': {
+      const i = S.packing.findIndex((p) => p.id === el.dataset.id), x = S.packing[i];
+      if (!await ask({ title: 'למחוק מהרשימה?', text: x.text })) return;
+      S.packing.splice(i, 1); save(); render(); undoToast('הפריט נמחק', () => { S.packing.splice(i, 0, x); }); break;
+    }
     case 'pack-add': { const v = $('#pack-new').value.trim(); if (!v) return; S.packing.unshift({ id: uid(), cat: 'שלי', text: v, on: false }); save(); render(); setTimeout(() => $('#pack-new')?.focus(), 50); break; }
-    case 'pack-reset': if (confirm('לבטל את כל הסימונים?')) { S.packing.forEach((p) => (p.on = false)); save(); render(); } break;
+    case 'pack-reset': {
+      if (!await ask({ title: 'לבטל את כל הסימונים?', text: 'כל הפריטים יסומנו כלא ארוזים.', ok: 'איפוס', icon: '🎒', danger: false })) return;
+      const was = S.packing.map((p) => p.on); S.packing.forEach((p) => (p.on = false)); save(); render(); undoToast('הסימונים אופסו', () => { S.packing.forEach((p, i) => (p.on = was[i])); }); break;
+    }
     // docs
     case 'doc-open': openDoc(el.dataset.id); break;
     case 'close-viewer': closeViewer(); break;
-    case 'doc-del': if (confirm('למחוק את המסמך?')) { await dbDel(el.dataset.id); DOCS = DOCS.filter((d) => d.id !== el.dataset.id); closeViewer(); render(); } break;
+    case 'doc-del': {
+      const doc = DOCS.find((d) => d.id === el.dataset.id);
+      if (!await ask({ title: 'למחוק את המסמך?', text: doc.name })) return;
+      await dbDel(doc.id); DOCS = DOCS.filter((d) => d.id !== doc.id); closeViewer(); render();
+      undoToast('המסמך נמחק', async () => { await dbPut(doc); DOCS.push(doc); DOCS.sort((a, b) => a.added - b.added); }); break;
+    }
     case 'doc-rename': { const doc = DOCS.find((d) => d.id === el.dataset.id); const n = prompt('שם המסמך', doc.name); if (n && n.trim()) { doc.name = n.trim(); await dbPut(doc); closeViewer(); render(); } break; }
     // money
     case 'conv-swap': S.conv.dir = S.conv.dir === 'toILS' ? 'fromILS' : 'toILS'; save(); render(); break;
@@ -851,7 +928,11 @@ document.addEventListener('click', async (e) => {
       const who = $('#exp-who') ? $('#exp-who').value : people()[0].id; S.ui.lastWho = who;
       S.expenses.push({ id: uid(), amt, cur: $('#exp-cur').value, desc: $('#exp-desc').value.trim(), date: iso(new Date()), who, personal: !!($('#exp-personal') && $('#exp-personal').checked) }); save(); render(); toast('נרשם ✓'); break;
     }
-    case 'exp-del': S.expenses = S.expenses.filter((x) => x.id !== el.dataset.id); save(); render(); break;
+    case 'exp-del': {
+      const i = S.expenses.findIndex((x) => x.id === el.dataset.id), x = S.expenses[i];
+      if (!await ask({ title: 'למחוק את ההוצאה?', text: `${x.desc || 'הוצאה'} · ${fmtN(x.amt)} ${x.cur}` })) return;
+      S.expenses.splice(i, 1); save(); render(); undoToast('ההוצאה נמחקה', () => { S.expenses.splice(i, 0, x); }); break;
+    }
     // restaurant calculator
     case 'money-seg': S.ui.money = el.dataset.k; S.ui.tab = 'money'; save(); render(); break;
     case 'calc-tip': calcState().tip = +el.dataset.v; save(); render(); break;
@@ -887,21 +968,33 @@ document.addEventListener('click', async (e) => {
     case 'photo-open': openPhoto(el.dataset.id); break;
     case 'photo-star': { const ph = PHOTOS.find((x) => x.id === el.dataset.id); ph.star = !ph.star; await dbPut(ph, 'photos'); el.textContent = ph.star ? '⭐ חשובה' : '☆ חשובה'; render(); break; }
     case 'photo-share': { const ph = PHOTOS.find((x) => x.id === el.dataset.id); const file = new File([ph.blob], `roshaket-${ph.id}.jpg`, { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) {} } else { const a2 = document.createElement('a'); a2.href = URL.createObjectURL(file); a2.download = file.name; a2.click(); } break; }
-    case 'photo-del': if (confirm('למחוק את התמונה?')) { await dbDel(el.dataset.id, 'photos'); PHOTOS = PHOTOS.filter((x) => x.id !== el.dataset.id); closeViewer(); render(); } break;
+    case 'photo-del': {
+      const ph = PHOTOS.find((x) => x.id === el.dataset.id);
+      if (!await ask({ title: 'למחוק את התמונה?', text: 'התמונה תימחק מהגלריה של האפליקציה.' })) return;
+      await dbDel(ph.id, 'photos'); PHOTOS = PHOTOS.filter((x) => x.id !== ph.id); closeViewer(); render();
+      undoToast('התמונה נמחקה', async () => { await dbPut(ph, 'photos'); PHOTOS.push(ph); }); break;
+    }
     // people
     case 'person-add': { const n = prompt('שם האדם שמצטרף לחשבון'); if (n && n.trim()) { people().push({ id: uid(), name: n.trim() }); save(); render(); } break; }
     case 'person-edit': {
       const p = people().find((x) => x.id === el.dataset.id);
       const used = S.expenses.some((e) => e.who === p.id);
-      sheet(`<h2>${esc(p.name)}</h2><label>שם</label><input id="pe-name" value="${esc(p.name)}"><div class="grid2" style="margin-top:14px">${p.id !== 'me' && !used ? `<button class="btn danger" data-act="person-del" data-id="${p.id}">הסרה</button>` : '<span></span>'}<button class="btn" data-act="person-save" data-id="${p.id}">שמירה</button></div>${used && p.id !== 'me' ? '<p class="muted" style="font-size:13px">אי אפשר להסיר מי שיש לו הוצאות רשומות</p>' : ''}`);
+      sheet(`<h2>${esc(p.name)}</h2><label>שם</label><input id="pe-name" value="${esc(p.name)}"><button class="btn" style="margin-top:16px" data-act="person-save" data-id="${p.id}">שמירה</button>${p.id !== 'me' && !used ? `<button class="btn ghost danger-text" style="margin-top:6px" data-act="person-del" data-id="${p.id}">🗑️ הסרה מהטיול</button>` : ''}${used && p.id !== 'me' ? '<p class="muted" style="font-size:13px">אי אפשר להסיר מי שיש לו הוצאות רשומות</p>' : ''}`);
       break;
     }
     case 'person-save': { const p = people().find((x) => x.id === el.dataset.id); const v = $('#pe-name').value.trim(); if (v) p.name = v; save(); closeSheet(); render(); break; }
-    case 'person-del': S.people = people().filter((x) => x.id !== el.dataset.id); save(); closeSheet(); render(); break;
+    case 'person-del': {
+      const i = people().findIndex((x) => x.id === el.dataset.id), p = S.people[i];
+      if (!await ask({ title: `להסיר את ${p.name}?`, text: 'מרשימת האנשים בטיול.', ok: 'הסרה' })) return;
+      S.people.splice(i, 1); save(); closeSheet(); render(); undoToast(`${p.name} הוסר/ה`, () => { S.people.splice(i, 0, p); }); break;
+    }
     // dictionary
     case 'speak': speak(el.dataset.t); break;
     case 'ph-add': { const he = $('#ph-he').value.trim(), loc = $('#ph-loc').value.trim(); if (!he || !loc) { toast('צריך למלא עברית ושפה מקומית'); return; } S.phrasesMine.push([he, loc, $('#ph-pr').value.trim()]); save(); render(); toast('נוסף למילון ✓'); break; }
-    case 'ph-del': S.phrasesMine.splice(ii, 1); save(); render(); break;
+    case 'ph-del': {
+      const x = S.phrasesMine[ii]; if (!await ask({ title: 'למחוק מהמילון?', text: `${x[0]} – ${x[1]}` })) return;
+      S.phrasesMine.splice(ii, 1); save(); render(); undoToast('המילה נמחקה', () => { S.phrasesMine.splice(ii, 0, x); }); break;
+    }
   }
 });
 
@@ -972,9 +1065,15 @@ let dykLast = 0;
 function maybeDYK() { if (Date.now() - dykLast > 45000) { dykLast = Date.now(); setTimeout(() => showDYK(false), 900); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeDYK(); });
 
+function migrate() {
+  S.trips = S.trips || {};
+  if (S.trip && !S.curTrip) { S.curTrip = uid(); S.legacyTrip = S.curTrip; }
+}
+
 // ---------- boot ----------
 (async () => {
   applyTheme();
+  migrate(); saveNow();
   await loadDocs();
   render();
   if (S.trip) { refreshRates(); refreshWeather(); maybeDYK(); }
