@@ -3,6 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
+const APP_VERSION = 11;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -772,7 +773,7 @@ function openSettings() {
     <div class="card"><div class="grid2"><button class="btn secondary" data-act="trips">🧳 הטיולים שלי</button><button class="btn secondary" data-act="trip-new">➕ טיול חדש</button></div>
       <button class="btn ghost danger-text" style="margin-top:6px" data-act="trip-del" data-id="${S.curTrip}">🗑️ מחיקת הטיול הזה</button></div>
     <div class="set-logo"><img src="img/logo-mark.png" alt=""><img class="lw" src="img/logo-word.png" alt="Roshaket"></div>
-    <p class="muted" style="text-align:center;font-size:12px">ראש שקט · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
+    <p class="muted" style="text-align:center;font-size:12px">ראש שקט · גרסה ${APP_VERSION} · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
 }
 function editItem(di, ii) {
   const it = S.itinerary[di].items[ii];
@@ -1081,6 +1082,15 @@ function migrate() {
   await loadDocs();
   render();
   if (S.trip) { refreshRates(); refreshWeather(); maybeDYK(); }
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // keep the installed app up to date: check for a new version on every open, and reload once when it arrives
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; saveNow(); location.reload(); } });
+  }
 })();
 })();
