@@ -386,3 +386,17 @@ input, select, textarea { background: rgba(255, 255, 255, .8); }
 .set-logo img { width: 54px; clip-path: inset(0 0 8% 0); }
 .set-logo .lw { width: 120px; display: block; margin: 0 auto; }
 :root[data-theme="dark"] .ob-logo .lw, :root[data-theme="dark"] .set-logo .lw { filter: brightness(0) invert(1) opacity(.9); }
+
+/* ===== Brand bar: logo + name always at the top ===== */
+.topbar { padding-top: calc(var(--safe-top) + 10px); padding-bottom: 10px; gap: 8px; }
+.topbar .grow { flex: 1; }
+.brand { display: flex; align-items: center; gap: 8px; flex: none; padding: 0; }
+.brand-ic { width: 36px; height: 36px; border-radius: 10px; box-shadow: 0 4px 12px -4px rgba(43, 179, 168, .6); }
+.brand-name { height: 19px; width: auto; }
+:root[data-theme="dark"] .brand-name { filter: brightness(0) invert(1) opacity(.92); }
+.page-title { padding: 2px 18px 8px; }
+.page-title h1 { font-size: 28px; font-weight: 800; margin: 0; }
+.trip-pill { height: 38px; font-size: 14px; max-width: 40vw; }
+.topbar .icon-btn { width: 38px; height: 38px; font-size: 18px; flex: none; }
+.ob-brand { margin: -8px 0 14px; }
+@media (max-width: 360px) { .brand-name { height: 16px; } .trip-pill b { display: none; } }

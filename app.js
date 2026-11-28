@@ -400,7 +400,7 @@ function renderOnboarding() {
       <div class="chips">${window.INTERESTS.map(([k, e, l]) => `<button class="chip ${d.interests.includes(k) ? 'on' : ''}" data-act="ob-int" data-k="${k}">${e} ${l}</button>`).join('')}</div>`;
   }
   const last = st === total - 1;
-  return `<div class="ob"><div class="steps">${steps}</div><div class="body">${body}</div>
+  return `<div class="ob">${st > 0 ? `<div class="ob-brand">${BRAND}</div>` : ''}<div class="steps">${steps}</div><div class="body">${body}</div>
     <div class="nav">${st > (OB.editing || OB.newTrip ? 1 : 0) ? '<button class="btn secondary" style="flex:.5" data-act="ob-back">חזרה</button>' : OB.editing || OB.newTrip ? '<button class="btn ghost" style="flex:.5" data-act="ob-cancel">ביטול</button>' : ''}
     <button class="btn" data-act="ob-next" ${obValid() ? '' : 'disabled style="opacity:.45"'}>${st === 0 ? 'יאללה, מתחילים' : last ? (OB.editing ? 'שמירה' : 'בנה לי את הטיול 🚀') : 'המשך'}</button></div></div>`;
 }
@@ -716,6 +716,9 @@ function setBackdrop() {
   const im = new Image(); im.onload = () => { el.style.backgroundImage = `url(${url})`; el.classList.add('on'); }; im.src = url;
 }
 
+// logo + name, always visible at the top
+const BRAND = `<button class="brand" data-act="tab" data-tab="home" aria-label="ראש שקט – לעמוד הבית"><img class="brand-ic" src="icons/roshaket-180.png?v=2" alt=""><img class="brand-name" src="img/logo-name.png" alt="roshaket"></button>`;
+
 function render() {
   const root = $('#app');
   setBackdrop();
@@ -724,7 +727,8 @@ function render() {
   const d = dest(), tab = S.ui.tab in VIEWS ? S.ui.tab : 'home';
   const y = tab === render.lastTab ? window.scrollY : 0;
   const nTrips = Object.keys(S.trips || {}).length + 1;
-  root.innerHTML = `<div class="topbar"><h1>${TITLES[tab](d)}</h1><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button>${tab === 'home' ? `<button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button>` : ''}</div>${VIEWS[tab][2]()}`;
+  root.innerHTML = `<header class="topbar">${BRAND}<span class="grow"></span><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button><button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button></header>
+    <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
   tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="ti">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
   window.scrollTo(0, y); render.lastTab = tab;
