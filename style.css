@@ -250,3 +250,58 @@ input[type="date"], input[type="datetime-local"], input[type="time"] { -webkit-a
 .dyk-x { font-size: 15px; line-height: 1.45; margin-top: 2px; }
 .dyk-b { display: flex; justify-content: space-between; margin-top: 4px; }
 .dyk-b button { color: inherit; opacity: .75; font-size: 13px; font-weight: 700; padding: 6px 2px; }
+
+/* ===== Colorful background (instead of plain white / black) ===== */
+:root {
+  --glass: rgba(255, 255, 255, .66);
+  --glass-border: rgba(255, 255, 255, .85);
+  --tint-1: rgba(255, 107, 74, .10);
+  --tint-2: rgba(31, 111, 235, .09);
+  --tint-3: rgba(142, 68, 173, .09);
+  --bg-art:
+    radial-gradient(75% 50% at 108% -8%, rgba(255, 120, 80, .62), transparent 70%),
+    radial-gradient(60% 45% at -12% 20%, rgba(80, 145, 255, .50), transparent 70%),
+    radial-gradient(65% 45% at 112% 58%, rgba(255, 190, 100, .48), transparent 70%),
+    radial-gradient(70% 50% at -8% 102%, rgba(170, 120, 255, .50), transparent 70%),
+    linear-gradient(170deg, #ffe9dc 0%, #f3e9fb 55%, #e4edff 100%);
+}
+:root[data-theme="dark"] {
+  --glass: rgba(24, 28, 42, .66);
+  --glass-border: rgba(255, 255, 255, .08);
+  --tint-1: rgba(255, 107, 74, .14);
+  --tint-2: rgba(91, 157, 255, .13);
+  --tint-3: rgba(170, 110, 255, .14);
+  --bg-art:
+    radial-gradient(75% 50% at 108% -8%, rgba(255, 100, 70, .42), transparent 70%),
+    radial-gradient(60% 45% at -12% 22%, rgba(50, 110, 255, .40), transparent 70%),
+    radial-gradient(65% 45% at 112% 62%, rgba(255, 150, 60, .20), transparent 70%),
+    radial-gradient(70% 50% at -8% 102%, rgba(140, 80, 255, .42), transparent 70%),
+    linear-gradient(170deg, #11132a 0%, #160f2c 55%, #0b1630 100%);
+}
+html { background: var(--bg); }
+body { background: transparent; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg-art); }
+.card, .quick button, .stepper button, .dest, .chip:not(.on), .icon-btn {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 6px 22px -8px rgba(70, 40, 110, .22);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+:root[data-theme="dark"] .card, :root[data-theme="dark"] .quick button { box-shadow: 0 8px 26px -10px rgba(0, 0, 0, .7); }
+.dest.on { border-color: var(--accent); background: var(--accent-soft); }
+/* quick buttons get soft rotating color tints */
+.quick button:nth-child(4n+1) { background-image: linear-gradient(160deg, var(--tint-1), transparent); }
+.quick button:nth-child(4n+2) { background-image: linear-gradient(160deg, var(--tint-2), transparent); }
+.quick button:nth-child(4n+3) { background-image: linear-gradient(160deg, var(--tint-3), transparent); }
+.quick button:nth-child(4n+4) { background-image: linear-gradient(160deg, rgba(24, 160, 88, .10), transparent); }
+.topbar { background: transparent; -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+.tabbar { background: var(--glass); border-top: 1px solid var(--glass-border); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); }
+.seg { background: rgba(110, 90, 160, .16); }
+:root[data-theme="dark"] .seg { background: rgba(255, 255, 255, .08); }
+.wday { background: linear-gradient(170deg, var(--tint-2), var(--tint-3)); }
+.fact { background: linear-gradient(160deg, var(--tint-1), var(--tint-3)); }
+.section-title { color: color-mix(in srgb, var(--ink) 62%, transparent); }
+.hero { box-shadow: 0 18px 40px -16px rgba(255, 107, 74, .75); }
+.sheet { background: var(--bg); background-image: var(--bg-art); }
+input, select, textarea { background: rgba(255, 255, 255, .8); }
+:root[data-theme="dark"] input, :root[data-theme="dark"] select, :root[data-theme="dark"] textarea { background: rgba(10, 12, 20, .45); }
