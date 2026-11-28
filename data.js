@@ -678,3 +678,73 @@ window.DYK_DEST = {
   newyork: ['ברחובות ניו יורק מדברים מאות שפות – אחת הערים הכי מגוונות בעולם.', 'סנטרל פארק גדול יותר ממדינת מונקו.'],
   tbilisi: ['בגאורגיה מייצרים יין כבר כ-8,000 שנה – מהעתיקים בעולם 🍷', 'השם טביליסי בא מהמילה הגאורגית ל"חם" – בגלל המעיינות החמים שבעיר.'],
 };
+
+// ===== Background landmark photos (Wikimedia Commons) =====
+window.LANDMARKS = {
+ "budapest": {
+  "name": "בניין הפרלמנט, בודפשט",
+  "by": "Kilyann Le Hen",
+  "lic": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Hungarian_Parliament_Building_from_across_the_Danube,_2025-01-11.jpg"
+ },
+ "prague": {
+  "name": "גשר קארל, פראג",
+  "by": "A.Savin",
+  "lic": "FAL",
+  "url": "https://commons.wikimedia.org/wiki/File:Prague_07-2016_view_from_Lesser_Town_Tower_of_Charles_Bridge_img3.jpg"
+ },
+ "athens": {
+  "name": "הפרתנון, אתונה",
+  "by": "Steve Swayne",
+  "lic": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Parthenon_in_Athens.jpg"
+ },
+ "rome": {
+  "name": "הקולוסיאום, רומא",
+  "by": "FeaturedPics",
+  "lic": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Colosseo_2020.jpg"
+ },
+ "paris": {
+  "name": "מגדל אייפל, פריז",
+  "by": "Benh LIEU SONG",
+  "lic": "Public domain",
+  "url": "https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons_(cropped).jpg"
+ },
+ "london": {
+  "name": "ביג בן, לונדון",
+  "by": "Christian David",
+  "lic": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Elizabeth_Tower_and_the_north_front_of_the_Palace_of_Westminster,_London.jpg"
+ },
+ "barcelona": {
+  "name": "סגרדה פמיליה, ברצלונה",
+  "by": "Canaan",
+  "lic": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:SF_maig_2_cropped.jpg"
+ },
+ "amsterdam": {
+  "name": "התעלות של אמסטרדם",
+  "by": "Andrés Barrios",
+  "lic": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Imagen_de_los_canales_conc%C3%A9ntricos_en_%C3%81msterdam.png"
+ },
+ "bangkok": {
+  "name": "וואט ארון, בנגקוק",
+  "by": "Mastertongapollo",
+  "lic": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%E0%B9%80%E0%B8%88%E0%B8%94%E0%B8%B5%E0%B8%A2%E0%B9%8C%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%98%E0%B8%B2%E0%B8%99%E0%B8%97%E0%B8%A3%E0%B8%87%E0%B8%9B%E0%B8%A3%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B9%8C%E0%B8%A7%E0%B8%B1%E0%B8%94%E0%B8%AD%E0%B8%A3%E0%B8%B8%E0%B8%932.jpg"
+ },
+ "newyork": {
+  "name": "פסל החירות, ניו יורק",
+  "by": "AskALotl",
+  "lic": "CC0",
+  "url": "https://commons.wikimedia.org/wiki/File:Front_view_of_Statue_of_Liberty_(cropped).jpg"
+ },
+ "tbilisi": {
+  "name": "מצודת נריקלה, טביליסי",
+  "by": "Alexxx1979",
+  "lic": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Tbilisi_IMG_8846_1920.jpg"
+ }
+};

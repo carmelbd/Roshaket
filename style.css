@@ -305,3 +305,14 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .sheet { background: var(--bg); background-image: var(--bg-art); }
 input, select, textarea { background: rgba(255, 255, 255, .8); }
 :root[data-theme="dark"] input, :root[data-theme="dark"] select, :root[data-theme="dark"] textarea { background: rgba(10, 12, 20, .45); }
+
+/* ===== Faint landmark photo of the destination ===== */
+#bgimg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-size: cover; background-position: center 30%;
+  mix-blend-mode: luminosity; opacity: 0; transition: opacity 1.2s ease;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgba(0,0,0,.35) 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgba(0,0,0,.35) 100%);
+}
+#bgimg.on { opacity: .16; }
+:root[data-theme="dark"] #bgimg.on { opacity: .2; }

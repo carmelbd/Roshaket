@@ -626,6 +626,7 @@ function viewGuide() {
         <div class="fact wide"><small>💁 טיפים במסעדות</small><b>${esc(d.tipping)}</b></div>
       </div></div>
       ${d.tips.length ? `<div class="section-title">טיפים ל${esc(d.city)}</div><div class="card">${d.tips.map((x) => `<div class="tip"><span class="e">👉</span><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
+      ${window.LANDMARKS[S.trip.dest] ? (() => { const L = window.LANDMARKS[S.trip.dest]; return `<p class="muted" style="font-size:12px;text-align:center;margin:4px 0 10px">📷 ברקע: ${esc(L.name)} · צילום: <a href="${esc(L.url)}" target="_blank" style="color:inherit">${esc(L.by)}</a> · ${esc(L.lic)}</p>`; })() : ''}
       ${d.custom ? '<div class="card"><p class="muted" style="margin:0">ליעד שבחרת אין לי עדיין טיפים מוכנים. אפשר לכתוב כאן למטה מה שתגלו 👇</p></div>' : ''}
       <div class="section-title">לפני כל טיסה</div><div class="card">${window.GENERAL_TIPS.map((x) => `<div class="tip"><span class="e">✅</span><span>${esc(x)}</span></div>`).join('')}</div>
       <div class="section-title">הטיפים שלי</div><div class="card"><textarea data-bind="myTips" placeholder="מה למדתם בדרך...">${esc(S.myTips || '')}</textarea></div>`;
@@ -648,8 +649,19 @@ function viewGuide() {
 const VIEWS = { home: ['בית', '🏠', viewHome], plan: ['לו"ז', '🗓️', viewPlan], pack: ['ציוד', '🎒', viewPack], docs: ['מסמכים', '🎫', viewDocs], money: ['כסף', '💱', viewMoney], guide: ['מדריך', '🧭', viewGuide] };
 const TITLES = { home: (d) => (S.trip.name ? `היי ${esc(S.trip.name)} 👋` : `הטיול ל${esc(d.city)}`), plan: () => 'הלו"ז שלי', pack: () => 'רשימת ציוד', docs: () => 'מסמכים וכרטיסים', money: () => 'כסף ומטבע', guide: (d) => `מדריך ${esc(d.city)}` };
 
+// faint landmark photo of the chosen destination, behind everything
+function setBackdrop() {
+  const k = OB ? OB.data.dest : S.trip && S.trip.dest;
+  const url = k && window.LANDMARKS && window.LANDMARKS[k] ? `landmarks/${k}.jpg` : '';
+  const el = $('#bgimg'); if (!el || el.dataset.k === url) return;
+  el.dataset.k = url; el.classList.remove('on');
+  if (!url) { el.style.backgroundImage = 'none'; return; }
+  const im = new Image(); im.onload = () => { el.style.backgroundImage = `url(${url})`; el.classList.add('on'); }; im.src = url;
+}
+
 function render() {
   const root = $('#app');
+  setBackdrop();
   if (OB) { root.innerHTML = renderOnboarding(); $('#tabbar').classList.add('hidden'); return; }
   if (!S.trip) { startOnboarding(false); return; }
   const d = dest(), tab = S.ui.tab in VIEWS ? S.ui.tab : 'home';
@@ -696,7 +708,7 @@ function openSettings() {
     <div class="card"><h3>💾 גיבוי</h3><p class="muted" style="margin:0 0 10px">כל המידע שמור רק בטלפון הזה. אפשר לשמור קובץ גיבוי ולשחזר ממנו, למשל במכשיר אחר.</p>
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
     <div class="card"><button class="btn danger" data-act="new-trip">🗑️ מחיקה והתחלת טיול חדש</button></div>
-    <p class="muted" style="text-align:center;font-size:12px">ראש שקט · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת</p>`);
+    <p class="muted" style="text-align:center;font-size:12px">ראש שקט · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
 }
 function editItem(di, ii) {
   const it = S.itinerary[di].items[ii];
