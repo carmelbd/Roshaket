@@ -1,7 +1,7 @@
 // Offline support: app files are cached; bump VERSION after every update.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = 'trip-pocket-' + VERSION;
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.json', 'img/plane.jpg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -406,7 +406,7 @@ function viewHome() {
     : d.temps ? `<div class="card"><h3>🌡️ מזג אוויר צפוי</h3><p class="muted" style="margin:0">ממוצע בחודש הטיסה: בסביבות ${d.temps[start.getMonth()]}° ביום</p></div>` : '';
   const dayCard = showDay >= 0 && S.itinerary[showDay] ? `<div class="card"><h3>${todayIdx >= 0 ? '📍 היום בתוכנית' : '🗓️ היום הראשון'}</h3>${S.itinerary[showDay].items.slice(0, 4).map((i) => `<div class="item ${i.done ? 'done' : ''}" style="padding:8px 0"><div class="time">${esc(i.time) || '•'}</div><div class="what"><b>${esc(i.title)}</b></div></div>`).join('') || '<p class="muted">אין עדיין פעילויות</p>'}<button class="btn secondary small" style="margin-top:8px" data-act="tab" data-tab="plan">ללו"ז המלא ←</button></div>` : '';
   return `<div class="view">${hint}
-    <div class="hero"><div class="plane">✈️</div><div class="flag">${d.flag}</div><h2>${esc(d.city)}</h2>
+    <div class="hero"><div class="flag">${d.flag}</div><h2>${esc(d.city)}</h2>
       <div class="sub">${esc(d.country)}${d.country ? ' · ' : ''}${fmtD(days[0])}–${fmtD(days[days.length - 1])} · ${t.people} ${t.people === 1 ? 'נוסע' : 'נוסעים'}</div>
       <div class="count"><b>${big}</b><span>${small}</span></div></div>
     <div class="quick">
