@@ -25,8 +25,17 @@ const GENERIC_ATTR = [
 // ---------- state ----------
 let S = load();
 function blank() {
-  return { v: 1, trip: null, itinerary: [], packing: [], flight: {}, expenses: [], notes: '', rates: null, weather: null, phrasesMine: [], conv: { cur: null, amt: '100', dir: 'toILS' }, ui: { tab: 'home', guide: 'know' } };
+  return { v: 1, trip: null, itinerary: [], packing: [], flight: {}, expenses: [], people: [], notes: '', rates: null, weather: null, phrasesMine: [], conv: { cur: null, amt: '100', dir: 'toILS' }, ui: { tab: 'home', guide: 'know', docs: 'docs', gal: 'all', theme: 'auto', mapApp: '' } };
 }
+// ---------- theme (night mode) ----------
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const pref = (S.ui && S.ui.theme) || 'auto';
+  const dark = pref === 'dark' || (pref === 'auto' && darkMQ.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#12151b' : '#f4f1ec'));
+}
+darkMQ.addEventListener && darkMQ.addEventListener('change', applyTheme);
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(blank(), s); } catch (e) {}
   return blank();
@@ -184,17 +193,21 @@ async function refreshWeather() {
   } catch (e) {}
 }
 
-// ---------- IndexedDB for documents ----------
+// ---------- IndexedDB: documents + gallery photos ----------
 let dbP;
 function db() {
-  if (!dbP) dbP = new Promise((res, rej) => { const r = indexedDB.open('trip-pocket-docs', 1); r.onupgradeneeded = () => r.result.createObjectStore('docs', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  if (!dbP) dbP = new Promise((res, rej) => {
+    const r = indexedDB.open('trip-pocket-docs', 2);
+    r.onupgradeneeded = () => { const d = r.result; ['docs', 'photos'].forEach((n) => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); }); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
   return dbP;
 }
-async function dbAll() { const d = await db(); return new Promise((res, rej) => { const q = d.transaction('docs').objectStore('docs').getAll(); q.onsuccess = () => res(q.result.sort((a, b) => a.added - b.added)); q.onerror = () => rej(q.error); }); }
-async function dbPut(o) { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction('docs', 'readwrite'); tx.objectStore('docs').put(o); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
-async function dbDel(id) { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction('docs', 'readwrite'); tx.objectStore('docs').delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
-let DOCS = [];
-async function loadDocs() { try { DOCS = await dbAll(); } catch (e) { DOCS = []; } }
+async function dbAll(st = 'docs') { const d = await db(); return new Promise((res, rej) => { const q = d.transaction(st).objectStore(st).getAll(); q.onsuccess = () => res(q.result.sort((a, b) => a.added - b.added)); q.onerror = () => rej(q.error); }); }
+async function dbPut(o, st = 'docs') { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction(st, 'readwrite'); tx.objectStore(st).put(o); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function dbDel(id, st = 'docs') { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction(st, 'readwrite'); tx.objectStore(st).delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+let DOCS = [], PHOTOS = [];
+async function loadDocs() { try { DOCS = await dbAll('docs'); PHOTOS = await dbAll('photos'); } catch (e) { DOCS = []; PHOTOS = []; } }
 
 function loadImg(file) { return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { res(im); }; im.onerror = rej; im.src = u; }); }
 function toCanvas(im, max) { const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c; }
@@ -210,6 +223,82 @@ async function addFiles(files) {
     } catch (e) { toast('לא הצלחתי לשמור קובץ'); }
   }
   render(); toast('נשמר ✓');
+}
+async function addPhotos(files) {
+  toast('שומר תמונות...');
+  let n = 0;
+  for (const f of files) {
+    try {
+      const im = await loadImg(f);
+      const ph = { id: uid(), added: Date.now(), taken: f.lastModified || Date.now(), star: S.ui.gal === 'star', caption: '',
+        blob: await canvasBlob(toCanvas(im, 1800), 0.85), thumb: toCanvas(im, 320).toDataURL('image/jpeg', 0.7) };
+      await dbPut(ph, 'photos'); PHOTOS.push(ph); n++;
+    } catch (e) {}
+  }
+  render(); toast(n ? `${n} תמונות נשמרו ✓` : 'לא הצלחתי לשמור');
+}
+
+// ---------- maps / navigation ----------
+const MAP_APPS = { apple: ['Apple Maps', ''], google: ['Google Maps', ''], waze: ['Waze', ''] };
+function mapUrl(app, q) {
+  const e = encodeURIComponent(q);
+  if (app === 'google') return `https://www.google.com/maps/search/?api=1&query=${e}`;
+  if (app === 'waze') return `https://waze.com/ul?q=${e}&navigate=yes`;
+  return `https://maps.apple.com/?q=${e}`;
+}
+function navigateTo(q) {
+  if (S.ui.mapApp) { window.open(mapUrl(S.ui.mapApp, q), '_blank'); return; }
+  sheet(`<h2>🧭 לנווט עם...</h2><p class="muted">${esc(q)}</p>${Object.entries(MAP_APPS).map(([k, v]) => `<button class="btn secondary" style="margin-bottom:8px" data-act="map-pick" data-k="${k}" data-q="${esc(q)}">${v[0]}</button>`).join('')}<p class="muted" style="font-size:13px">הבחירה תישמר. אפשר לשנות בהגדרות ⚙️</p>`);
+}
+const placeQuery = (title) => `${title.replace(/^[^\p{L}\d"]+/u, '').split(' – ')[0]} ${dest().city}`.trim();
+
+// ---------- flights ----------
+const flightUrl = (num) => `https://www.flightradar24.com/data/flights/${encodeURIComponent(num.replace(/\s+/g, '').toLowerCase())}`;
+function icsFor() {
+  const f = S.flight, ev = [];
+  const fmt = (v) => v.replace(/[-:]/g, '').slice(0, 13) + '00';
+  const add = (num, time, label) => {
+    if (!time) return;
+    ev.push(['BEGIN:VEVENT', `UID:${uid()}@roshaket`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${fmt(time)}`,
+      `DURATION:PT3H`, `SUMMARY:✈️ ${label}${num ? ' ' + num : ''}`, `DESCRIPTION:${num ? 'מעקב חי: ' + flightUrl(num) : 'ראש שקט'}`,
+      'BEGIN:VALARM', 'TRIGGER:-PT24H', 'ACTION:DISPLAY', 'DESCRIPTION:מחר טסים! לעשות צ\'ק-אין אונליין', 'END:VALARM',
+      'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:עוד 4 שעות להמראה – זמן לצאת לשדה', 'END:VALARM', 'END:VEVENT'].join('\r\n'));
+  };
+  add(f.outNum, f.outTime, `טיסה ל${dest().city}`);
+  add(f.retNum, f.retTime, 'טיסה הביתה');
+  return ev.length ? ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Roshaket//HE', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') : '';
+}
+async function addToCalendar() {
+  const ics = icsFor();
+  if (!ics) { toast('קודם צריך למלא את מועד ההמראה'); return; }
+  const file = new File([ics], 'flight.ics', { type: 'text/calendar' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); a.download = 'flight.ics'; a.click();
+}
+
+// ---------- expenses split ----------
+function people() {
+  if (!S.people || !S.people.length) S.people = [{ id: 'me', name: (S.trip && S.trip.name) || 'אני' }];
+  return S.people;
+}
+const personName = (id) => (people().find((p) => p.id === id) || people()[0]).name;
+function balances() {
+  const ps = people(), paid = {}, mine = {};
+  ps.forEach((p) => { paid[p.id] = 0; mine[p.id] = 0; });
+  let shared = 0;
+  for (const e of S.expenses) {
+    const who = paid[e.who] !== undefined ? e.who : ps[0].id, v = e.amt * ilsPer(e.cur);
+    if (!isFinite(v)) continue;
+    paid[who] += v;
+    if (e.personal) mine[who] += v; else shared += v;
+  }
+  const share = shared / ps.length;
+  const bal = ps.map((p) => ({ ...p, paid: paid[p.id], net: paid[p.id] - mine[p.id] - share }));
+  // who pays whom (greedy)
+  const deb = bal.filter((b) => b.net < -0.5).map((b) => ({ ...b, n: -b.net })), cre = bal.filter((b) => b.net > 0.5).map((b) => ({ ...b, n: b.net }));
+  const moves = [];
+  for (const d of deb) for (const c of cre) { const x = Math.min(d.n, c.n); if (x > 0.5) { moves.push([d.name, c.name, x]); d.n -= x; c.n -= x; } }
+  return { bal, shared, share, moves };
 }
 
 // ---------- onboarding ----------
@@ -285,6 +374,19 @@ function currencyOptions(sel, withILS = true) {
 }
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
+function flightCard() {
+  const f = S.flight, now = Date.now();
+  const list = [[f.outNum, f.outTime, 'הלוך'], [f.retNum, f.retTime, 'חזור']].filter((x) => x[0] || x[1]);
+  const next = list.find((x) => !x[1] || new Date(x[1]).getTime() > now - 3 * 3600e3);
+  if (!next) return '';
+  const t = next[1] ? new Date(next[1]) : null;
+  const hrs = t ? (t - now) / 3600e3 : null;
+  const when = t ? t.toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'לא הוזן מועד';
+  const left = hrs === null ? '' : hrs > 48 ? `בעוד ${Math.round(hrs / 24)} ימים` : hrs > 0 ? `בעוד ${Math.floor(hrs)} שעות ו-${Math.round((hrs % 1) * 60)} דק'` : 'ממריאה עכשיו';
+  return `<div class="card"><h3>✈️ הטיסה הבאה · ${next[2]}</h3><div class="row" style="align-items:flex-start"><div><b style="font-size:22px;direction:ltr;display:inline-block">${esc(next[0] || '')}</b><div class="muted">${when}</div>${left ? `<div style="color:var(--accent);font-weight:700">${left}</div>` : ''}</div></div>
+    <div class="grid2" style="margin-top:10px">${next[0] ? `<a class="btn secondary small" style="width:100%;text-decoration:none" href="${flightUrl(next[0])}" target="_blank">📡 מעקב חי</a>` : '<span></span>'}<button class="btn secondary small" style="width:100%" data-act="calendar">🔔 תזכורת</button></div></div>`;
+}
+
 function viewHome() {
   const t = S.trip, d = dest(), days = tripDays();
   const start = pd(days[0]), end = pd(days[days.length - 1]), now = today0();
@@ -308,13 +410,16 @@ function viewHome() {
       <div class="sub">${esc(d.country)}${d.country ? ' · ' : ''}${fmtD(days[0])}–${fmtD(days[days.length - 1])} · ${t.people} ${t.people === 1 ? 'נוסע' : 'נוסעים'}</div>
       <div class="count"><b>${big}</b><span>${small}</span></div></div>
     <div class="quick">
-      <button data-act="tab" data-tab="docs"><span>🎫</span>כרטיסים</button>
-      <button data-act="taxi"><span>🚕</span>כתובת לנהג</button>
-      <button data-act="tab" data-tab="money"><span>💱</span>ממיר</button>
+      <button data-act="docs-seg" data-k="docs"><span>🎫</span>כרטיסים</button>
+      <button data-act="docs-seg" data-k="gallery"><span>📸</span>גלריה</button>
+      <button data-act="taxi"><span>🚕</span>לנהג</button>
+      <button data-act="nav-hotel"><span>🧭</span>למלון</button>
+      <button data-act="tab" data-tab="money"><span>💸</span>הוצאות</button>
       <button data-act="guide" data-g="dict"><span>🗣️</span>מילון</button>
       <button data-act="guide" data-g="know"><span>💡</span>חשוב לדעת</button>
       <button data-act="sos"><span>🆘</span>חירום</button>
     </div>
+    ${flightCard()}
     ${dayCard}
     <div class="card" data-act="tab" data-tab="pack"><h3>🎒 רשימת ציוד</h3><div class="progress"><i style="width:${S.packing.length ? (packDone / S.packing.length) * 100 : 0}%"></i></div><p class="muted" style="margin:4px 0 0">ארזת ${packDone} מתוך ${S.packing.length} פריטים</p></div>
     ${w}
@@ -334,7 +439,7 @@ function viewPlan() {
         <button class="check ${it.done ? 'on' : ''}" style="padding:0;border:0" data-act="it-done" data-d="${di}" data-i="${ii}"><span class="box">${it.done ? '✓' : ''}</span></button>
         <div class="time">${esc(it.time) || '•'}</div>
         <div class="what" data-act="it-edit" data-d="${di}" data-i="${ii}"><b>${esc(it.title)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
-        <div class="acts"><button data-act="it-up" data-d="${di}" data-i="${ii}" aria-label="למעלה">▲</button><button data-act="it-down" data-d="${di}" data-i="${ii}" aria-label="למטה">▼</button></div>
+        <div class="acts"><button data-act="nav-item" data-d="${di}" data-i="${ii}" aria-label="ניווט">📍</button><button data-act="it-up" data-d="${di}" data-i="${ii}" aria-label="למעלה">▲</button><button data-act="it-down" data-d="${di}" data-i="${ii}" aria-label="למטה">▼</button></div>
       </div>`).join('') || '<p class="muted" style="margin:0 0 6px">יום ריק – תוסיפו משהו 👇</p>'}
       <div class="add-line"><input class="time-in" type="time" id="t-${di}"><input id="a-${di}" placeholder="להוסיף פעילות..." enterkeyhint="done" data-enter="add-item" data-d="${di}"><button class="btn small" style="flex:none" data-act="add-item" data-d="${di}">+</button></div></div></div>`).join('')}
   </div>`;
@@ -351,10 +456,25 @@ function viewPack() {
   </div>`;
 }
 
+const docsSeg = () => `<div class="seg"><button class="${S.ui.docs !== 'gallery' ? 'on' : ''}" data-act="docs-seg" data-k="docs">🎫 מסמכים וטיסה</button><button class="${S.ui.docs === 'gallery' ? 'on' : ''}" data-act="docs-seg" data-k="gallery">📸 גלריה</button></div>`;
+function viewGallery() {
+  const g = S.ui.gal || 'all';
+  const list = PHOTOS.filter((p) => g === 'all' || (g === 'star' ? p.star : !p.star)).sort((a, b) => b.taken - a.taken);
+  const groups = {};
+  list.forEach((p) => { const k = iso(new Date(p.taken)); (groups[k] = groups[k] || []).push(p); });
+  const days = tripDays();
+  return `<div class="seg"><button class="${g === 'all' ? 'on' : ''}" data-act="gal" data-k="all">הכל (${PHOTOS.length})</button><button class="${g === 'star' ? 'on' : ''}" data-act="gal" data-k="star">⭐ חשובות</button><button class="${g === 'moments' ? 'on' : ''}" data-act="gal" data-k="moments">📸 רגעים</button></div>
+    <label class="btn" style="margin:0 0 12px">➕ הוספת תמונות${g === 'star' ? ' חשובות' : ''}<input type="file" accept="image/*" multiple hidden data-photos></label>
+    ${list.length ? Object.entries(groups).map(([k, ps]) => { const di = days.indexOf(k); return `<div class="section-title">${di >= 0 ? `יום ${di + 1} · ` : ''}${fmtDay(k)}</div><div class="gal-grid">${ps.map((p) => `<button class="gal" data-act="photo-open" data-id="${p.id}"><img src="${p.thumb}" alt="" loading="lazy">${p.star ? '<i>⭐</i>' : ''}</button>`).join('')}</div>`; }).join('')
+      : `<div class="card" style="text-align:center"><div style="font-size:44px">📸</div><b>${g === 'star' ? 'עוד אין תמונות חשובות' : 'הגלריה ריקה'}</b><p class="muted">${g === 'star' ? 'צילום של קבלה, החניה, מספר החדר, תפריט...' : 'הרגעים הכי טובים מהטיול, מסודרים לפי ימים'}</p></div>`}
+    <p class="muted" style="font-size:12px;text-align:center">התמונות שמורות רק באפליקציה. כדי לשמור תמונה גם בגלריה של הטלפון: פותחים אותה ← "שמירה / שיתוף"</p>`;
+}
+
 function viewDocs() {
+  if (S.ui.docs === 'gallery') return `<div class="view">${docsSeg()}${viewGallery()}</div>`;
   const f = S.flight;
   const fld = (k, l, ph, type = 'text') => `<label>${l}</label><input type="${type}" data-bind="flight.${k}" value="${esc(f[k] || '')}" placeholder="${ph}">`;
-  return `<div class="view">
+  return `<div class="view">${docsSeg()}
     <div class="section-title">כרטיסים ומסמכים</div>
     <div class="card"><p class="muted" style="margin:0 0 10px">כרטיס עלייה למטוס, דרכון, הזמנת מלון, ביטוח... הקבצים נשמרים בטלפון ונפתחים גם בלי אינטרנט.</p>
       <div class="docs-grid">
@@ -367,6 +487,8 @@ function viewDocs() {
       ${fld('outNum', '🛫 מספר טיסה הלוך', 'LY2365')}${fld('outTime', 'מועד ההמראה', '', 'datetime-local')}
       ${fld('retNum', '🛬 מספר טיסה חזור', 'LY2366')}${fld('retTime', 'מועד ההמראה', '', 'datetime-local')}
       ${fld('pnr', 'קוד הזמנה (PNR)', 'ABC123')}
+      <div class="grid2" style="margin-top:12px"><button class="btn secondary small" style="width:100%" data-act="track">📡 מעקב חי</button><button class="btn secondary small" style="width:100%" data-act="calendar">🔔 תזכורת ביומן</button></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">"תזכורת ביומן" מוסיפה את הטיסות ליומן של הטלפון עם התראה יום לפני ו-4 שעות לפני.</p>
     </div>
     <div class="section-title">לינה</div>
     <div class="card">
@@ -374,7 +496,7 @@ function viewDocs() {
       ${fld('address', 'כתובת (באנגלית / בשפה המקומית)', 'Street 1, City')}
       ${fld('hotelPhone', 'טלפון', '+36 ...', 'tel')}
       <div class="grid2"><div>${fld('checkin', 'צ\'ק-אין', '', 'date')}</div><div>${fld('checkout', 'צ\'ק-אאוט', '', 'date')}</div></div>
-      <button class="btn secondary" style="margin-top:12px" data-act="taxi">🚕 הצג כתובת לנהג המונית</button>
+      <div class="grid2" style="margin-top:12px"><button class="btn secondary small" style="width:100%" data-act="taxi">🚕 הצג לנהג</button><button class="btn secondary small" style="width:100%" data-act="nav-hotel">🧭 ניווט למלון</button></div>
     </div>
     <div class="section-title">עוד</div>
     <div class="card"><textarea data-bind="flight.more" placeholder="השכרת רכב, מספר ביטוח, אנשי קשר...">${esc(f.more || '')}</textarea></div>
@@ -394,6 +516,7 @@ function viewMoney() {
   const rows = nice.filter((n) => n * per >= 3 && n * per <= 3000).slice(0, 8);
   const upd = S.rates ? new Date(S.rates.at) : null;
   const total = S.expenses.reduce((s, e) => s + e.amt * ilsPer(e.cur), 0);
+  const ps = people();
   return `<div class="view">
     <div class="card">
       <select data-act-change="conv-cur">${currencyOptions(cur, false)}</select>
@@ -404,16 +527,22 @@ function viewMoney() {
       <p class="muted" style="text-align:center;margin:4px 0 0;font-size:13px">1 ${cur} = ₪${fmtN(per, 4)} · ${upd ? 'עודכן ' + upd.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'שער משוער – יתעדכן כשיהיה אינטרנט'}
       · <a href="#" data-act="rates-refresh" style="color:var(--sky)">רענון</a></p>
     </div>
-    <div class="section-title">טבלה מהירה – ${CUR[cur] ? CUR[cur][0] : cur}</div>
-    <div class="card"><table class="rate-table">${rows.map((n) => `<tr><td>${fmtN(n, 0)} ${sym(cur)}</td><td>₪${fmtN(n * per, n * per < 10 ? 2 : 0)}</td></tr>`).join('')}</table></div>
     <div class="section-title">מעקב הוצאות</div>
     <div class="card">
-      <div class="total"><span>סה"כ</span><span style="direction:ltr">₪${fmtN(total, 0)}</span></div>
-      ${S.trip.people > 1 ? `<p class="muted" style="margin:2px 0 8px">לאדם: ₪${fmtN(total / S.trip.people, 0)}</p>` : ''}
-      <div class="row" style="margin-top:10px"><input id="exp-amt" inputmode="decimal" placeholder="סכום" style="flex:.6"><select id="exp-cur" style="flex:.8">${currencyOptions(d.currency)}</select></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="muted" style="flex:none">מי בטיול:</span>${ps.map((p) => `<button class="chip small-chip" data-act="person-edit" data-id="${p.id}">${p.id === 'me' ? '🙋 ' : ''}${esc(p.name)}</button>`).join('')}<button class="chip small-chip" style="border-style:dashed" data-act="person-add">+ להוסיף</button></div>
+      <div class="total"><span>סה"כ הוצאות</span><span style="direction:ltr">₪${fmtN(total, 0)}</span></div>
+      <div class="row" style="margin-top:12px"><input id="exp-amt" inputmode="decimal" placeholder="סכום" style="flex:.6"><select id="exp-cur" style="flex:.8">${currencyOptions(d.currency)}</select></div>
+      ${ps.length > 1 ? `<div class="row" style="margin-top:8px"><select id="exp-who">${ps.map((p) => `<option value="${p.id}" ${p.id === S.ui.lastWho ? 'selected' : ''}>שילם/ה: ${esc(p.name)}</option>`).join('')}</select><label class="tog"><input type="checkbox" id="exp-personal"> רק שלו/ה</label></div>` : ''}
       <div class="add-line"><input id="exp-desc" placeholder="על מה? (קפה, מונית...)" enterkeyhint="done" data-enter="exp-add"><button class="btn small" style="flex:none" data-act="exp-add">+</button></div>
-      <div style="margin-top:8px">${S.expenses.slice().reverse().map((e) => `<div class="exp"><div><b>${esc(e.desc || 'הוצאה')}</b><div class="muted" style="font-size:12px">${fmtDay(e.date)}</div></div><div class="row" style="flex:none;gap:4px"><div class="amt">₪${fmtN(e.amt * ilsPer(e.cur), 0)}${e.cur !== 'ILS' ? `<small>${fmtN(e.amt)} ${e.cur}</small>` : ''}</div><button class="del" style="color:var(--muted);width:30px;height:30px" data-act="exp-del" data-id="${e.id}">✕</button></div></div>`).join('') || '<p class="muted">עוד לא נרשמו הוצאות</p>'}</div>
+      <div style="margin-top:8px">${S.expenses.slice().reverse().map((e) => `<div class="exp"><div><b>${esc(e.desc || 'הוצאה')}</b><div class="muted" style="font-size:12px">${fmtDay(e.date)}${ps.length > 1 ? ` · ${esc(personName(e.who))}${e.personal ? ' (אישי)' : ''}` : ''}</div></div><div class="row" style="flex:none;gap:4px"><div class="amt">₪${fmtN(e.amt * ilsPer(e.cur), 0)}${e.cur !== 'ILS' ? `<small>${fmtN(e.amt)} ${e.cur}</small>` : ''}</div><button class="del" style="color:var(--muted);width:30px;height:30px" data-act="exp-del" data-id="${e.id}">✕</button></div></div>`).join('') || '<p class="muted">עוד לא נרשמו הוצאות</p>'}</div>
     </div>
+    ${ps.length > 1 ? (() => { const B = balances(), max = Math.max(1, ...B.bal.map((x) => x.paid)); return `<div class="section-title">השוואה – מי הוציא כמה</div>
+    <div class="card">${B.bal.map((x, i) => `<div class="cmp"><div class="row"><b>${esc(x.name)}</b><span style="direction:ltr;flex:none;font-weight:700">₪${fmtN(x.paid, 0)}</span></div><div class="bar"><i style="width:${(x.paid / max) * 100}%;background:${APP_COLORS[i % APP_COLORS.length]}"></i></div></div>`).join('')}
+      <p class="muted" style="margin:10px 0 0;font-size:13px">הוצאות משותפות: ₪${fmtN(B.shared, 0)} · חלק של כל אחד: ₪${fmtN(B.share, 0)}</p></div>
+    <div class="section-title">איך מתחשבנים</div>
+    <div class="card">${B.moves.length ? B.moves.map((m) => `<div class="tip"><span class="e">💸</span><span><b>${esc(m[0])}</b> מעביר/ה ל<b>${esc(m[1])}</b> <b style="color:var(--accent);direction:ltr;display:inline-block">₪${fmtN(m[2], 0)}</b></span></div>`).join('') : '<p class="muted" style="margin:0">הכל מאוזן – אף אחד לא חייב לאף אחד 🤝</p>'}</div>`; })() : ''}
+    <div class="section-title">טבלה מהירה – ${CUR[cur] ? CUR[cur][0] : cur}</div>
+    <div class="card"><table class="rate-table">${rows.map((n) => `<tr><td>${fmtN(n, 0)} ${sym(cur)}</td><td>₪${fmtN(n * per, n * per < 10 ? 2 : 0)}</td></tr>`).join('')}</table></div>
   </div>`;
 }
 
@@ -460,7 +589,7 @@ function render() {
   if (!S.trip) { startOnboarding(false); return; }
   const d = dest(), tab = S.ui.tab in VIEWS ? S.ui.tab : 'home';
   const y = tab === render.lastTab ? window.scrollY : 0;
-  root.innerHTML = `<div class="topbar"><h1>${TITLES[tab](d)}</h1>${tab === 'home' ? '<button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button>' : `<span style="font-size:26px">${d.flag}</span>`}</div>${VIEWS[tab][2]()}`;
+  root.innerHTML = `<div class="topbar"><h1>${TITLES[tab](d)}</h1>${tab === 'home' ? `<button class="icon-btn" data-act="theme-toggle" aria-label="מצב לילה">${document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙'}</button><button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button>` : `<span style="font-size:26px">${d.flag}</span>`}</div>${VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
   tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="ti">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
   window.scrollTo(0, y); render.lastTab = tab;
@@ -496,6 +625,8 @@ function openSettings() {
   sheet(`<h2>⚙️ הגדרות</h2>
     <div class="card"><button class="btn secondary" data-act="edit-trip">✏️ עריכת פרטי הטיול</button>
     <p class="muted" style="margin:10px 0 0;font-size:13px">יעד, תאריכים, מספר נוסעים ומה מחפשים</p></div>
+    <div class="card"><h3>🌙 מצב תצוגה</h3><div class="seg" style="margin:0">${[['auto', 'אוטומטי'], ['light', '☀️ יום'], ['dark', '🌙 לילה']].map(([k, l]) => `<button class="${(S.ui.theme || 'auto') === k ? 'on' : ''}" data-act="theme" data-k="${k}">${l}</button>`).join('')}</div></div>
+    <div class="card"><h3>🧭 אפליקציית ניווט</h3><div class="seg" style="margin:0">${[['', 'לשאול'], ['apple', 'Apple'], ['google', 'Google'], ['waze', 'Waze']].map(([k, l]) => `<button class="${(S.ui.mapApp || '') === k ? 'on' : ''}" data-act="map-set" data-k="${k}">${l}</button>`).join('')}</div></div>
     <div class="card"><h3>💾 גיבוי</h3><p class="muted" style="margin:0 0 10px">כל המידע שמור רק בטלפון הזה. אפשר לשמור קובץ גיבוי ולשחזר ממנו, למשל במכשיר אחר.</p>
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
     <div class="card"><button class="btn danger" data-act="new-trip">🗑️ מחיקה והתחלת טיול חדש</button></div>
@@ -526,11 +657,21 @@ async function openDoc(id) {
   el.dataset.url = url;
   document.body.appendChild(el);
 }
+function openPhoto(id) {
+  const ph = PHOTOS.find((x) => x.id === id); if (!ph) return;
+  const url = URL.createObjectURL(ph.blob);
+  const el = document.createElement('div'); el.className = 'viewer'; el.id = 'viewer'; el.dataset.url = url;
+  el.innerHTML = `<div class="vbar"><button data-act="close-viewer">✕</button><button data-act="photo-star" data-id="${id}">${ph.star ? '⭐ חשובה' : '☆ חשובה'}</button><button data-act="photo-share" data-id="${id}">⬆️ שמירה / שיתוף</button><button data-act="photo-del" data-id="${id}">🗑️</button></div>
+    <div class="vbody" style="background:#000"><img src="${url}" alt=""></div>
+    <div style="padding:10px 14px calc(var(--safe-bottom) + 12px)"><input id="ph-caption" data-id="${id}" value="${esc(ph.caption)}" placeholder="✍️ להוסיף כיתוב..." style="background:#1c2028;color:#fff;border-color:#333"><div style="color:#9aa3b2;font-size:12px;margin-top:6px;text-align:center">${new Date(ph.taken).toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>`;
+  document.body.appendChild(el);
+}
 function closeViewer() { const v = $('#viewer'); if (v) { URL.revokeObjectURL(v.dataset.url); v.remove(); } }
 
 async function exportBackup() {
   const docs = await Promise.all(DOCS.map((d) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ ...d, blob: undefined, data: r.result }); r.readAsDataURL(d.blob); })));
-  const blob = new Blob([JSON.stringify({ app: 'trip-pocket', state: S, docs })], { type: 'application/json' });
+  const photos = await Promise.all(PHOTOS.map((d) => new Promise((res) => { const r = new FileReader(); r.onload = () => res({ ...d, blob: undefined, data: r.result }); r.readAsDataURL(d.blob); })));
+  const blob = new Blob([JSON.stringify({ app: 'trip-pocket', state: S, docs, photos })], { type: 'application/json' });
   const name = `trip-backup-${iso(new Date())}.json`;
   const file = new File([blob], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'גיבוי טיול' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -545,6 +686,10 @@ async function importBackup(file) {
     for (const d of DOCS) await dbDel(d.id);
     DOCS = [];
     for (const d of j.docs || []) { const blob = await (await fetch(d.data)).blob(); const o = { ...d, blob }; delete o.data; await dbPut(o); DOCS.push(o); }
+    for (const d of PHOTOS) await dbDel(d.id, 'photos');
+    PHOTOS = [];
+    for (const d of j.photos || []) { const blob = await (await fetch(d.data)).blob(); const o = { ...d, blob }; delete o.data; await dbPut(o, 'photos'); PHOTOS.push(o); }
+    applyTheme();
     closeSheet(); render(); toast('שוחזר בהצלחה ✓');
   } catch (e) { toast('הקובץ לא תקין'); }
 }
@@ -584,7 +729,8 @@ document.addEventListener('click', async (e) => {
     case 'new-trip':
       if (!confirm('למחוק את כל המידע של הטיול הזה ולהתחיל מחדש?')) return;
       for (const d of DOCS) await dbDel(d.id);
-      DOCS = []; S = blank(); saveNow(); closeSheet(); render(); break;
+      for (const d of PHOTOS) await dbDel(d.id, 'photos');
+      DOCS = []; PHOTOS = []; S = blank(); saveNow(); applyTheme(); closeSheet(); render(); break;
     case 'export': exportBackup(); break;
     // plan
     case 'regen-plan': if (confirm('לבנות מחדש את הלו"ז? השינויים שעשית יימחקו.')) { S.itinerary = genItinerary(); save(); render(); toast('הלו"ז נבנה מחדש ✓'); } break;
@@ -624,9 +770,38 @@ document.addEventListener('click', async (e) => {
     case 'rates-refresh': e.preventDefault(); refreshRates(true); break;
     case 'exp-add': {
       const amt = parseFloat($('#exp-amt').value.replace(/,/g, '')); if (!amt) { $('#exp-amt').focus(); return; }
-      S.expenses.push({ id: uid(), amt, cur: $('#exp-cur').value, desc: $('#exp-desc').value.trim(), date: iso(new Date()) }); save(); render(); toast('נרשם ✓'); break;
+      const who = $('#exp-who') ? $('#exp-who').value : people()[0].id; S.ui.lastWho = who;
+      S.expenses.push({ id: uid(), amt, cur: $('#exp-cur').value, desc: $('#exp-desc').value.trim(), date: iso(new Date()), who, personal: !!($('#exp-personal') && $('#exp-personal').checked) }); save(); render(); toast('נרשם ✓'); break;
     }
     case 'exp-del': S.expenses = S.expenses.filter((x) => x.id !== el.dataset.id); save(); render(); break;
+    // theme
+    case 'theme': S.ui.theme = el.dataset.k; applyTheme(); save(); openSettings(); break;
+    case 'theme-toggle': S.ui.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyTheme(); save(); render(); break;
+    // navigation
+    case 'map-set': S.ui.mapApp = el.dataset.k; save(); openSettings(); break;
+    case 'map-pick': S.ui.mapApp = el.dataset.k; save(); closeSheet(); window.open(mapUrl(el.dataset.k, el.dataset.q), '_blank'); break;
+    case 'nav-item': navigateTo(placeQuery(it()[ii].title)); break;
+    case 'nav-hotel': { const f = S.flight; if (!f.address && !f.hotel) { S.ui.tab = 'docs'; S.ui.docs = 'docs'; render(); toast('קודם צריך להוסיף את כתובת המלון'); return; } navigateTo(f.address || `${f.hotel} ${dest().city}`); break; }
+    // flights
+    case 'track': { const n = S.flight.outNum || S.flight.retNum; if (!n) { toast('קודם צריך למלא מספר טיסה'); return; } const now = Date.now(); const num = S.flight.retNum && S.flight.outTime && new Date(S.flight.outTime).getTime() < now - 6 * 3600e3 ? S.flight.retNum : n; window.open(flightUrl(num), '_blank'); break; }
+    case 'calendar': addToCalendar(); break;
+    // gallery
+    case 'docs-seg': S.ui.docs = el.dataset.k; S.ui.tab = 'docs'; save(); render(); break;
+    case 'gal': S.ui.gal = el.dataset.k; save(); render(); break;
+    case 'photo-open': openPhoto(el.dataset.id); break;
+    case 'photo-star': { const ph = PHOTOS.find((x) => x.id === el.dataset.id); ph.star = !ph.star; await dbPut(ph, 'photos'); el.textContent = ph.star ? '⭐ חשובה' : '☆ חשובה'; render(); break; }
+    case 'photo-share': { const ph = PHOTOS.find((x) => x.id === el.dataset.id); const file = new File([ph.blob], `roshaket-${ph.id}.jpg`, { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) {} } else { const a2 = document.createElement('a'); a2.href = URL.createObjectURL(file); a2.download = file.name; a2.click(); } break; }
+    case 'photo-del': if (confirm('למחוק את התמונה?')) { await dbDel(el.dataset.id, 'photos'); PHOTOS = PHOTOS.filter((x) => x.id !== el.dataset.id); closeViewer(); render(); } break;
+    // people
+    case 'person-add': { const n = prompt('שם האדם שמצטרף לחשבון'); if (n && n.trim()) { people().push({ id: uid(), name: n.trim() }); save(); render(); } break; }
+    case 'person-edit': {
+      const p = people().find((x) => x.id === el.dataset.id);
+      const used = S.expenses.some((e) => e.who === p.id);
+      sheet(`<h2>${esc(p.name)}</h2><label>שם</label><input id="pe-name" value="${esc(p.name)}"><div class="grid2" style="margin-top:14px">${p.id !== 'me' && !used ? `<button class="btn danger" data-act="person-del" data-id="${p.id}">הסרה</button>` : '<span></span>'}<button class="btn" data-act="person-save" data-id="${p.id}">שמירה</button></div>${used && p.id !== 'me' ? '<p class="muted" style="font-size:13px">אי אפשר להסיר מי שיש לו הוצאות רשומות</p>' : ''}`);
+      break;
+    }
+    case 'person-save': { const p = people().find((x) => x.id === el.dataset.id); const v = $('#pe-name').value.trim(); if (v) p.name = v; save(); closeSheet(); render(); break; }
+    case 'person-del': S.people = people().filter((x) => x.id !== el.dataset.id); save(); closeSheet(); render(); break;
     // dictionary
     case 'speak': speak(el.dataset.t); break;
     case 'ph-add': { const he = $('#ph-he').value.trim(), loc = $('#ph-loc').value.trim(); if (!he || !loc) { toast('צריך למלא עברית ושפה מקומית'); return; } S.phrasesMine.push([he, loc, $('#ph-pr').value.trim()]); save(); render(); toast('נוסף למילון ✓'); break; }
@@ -655,6 +830,8 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.actChange === 'conv-cur') { S.conv.cur = el.value; save(); render(); }
   if (el.hasAttribute('data-file') && el.files.length) { addFiles([...el.files]); el.value = ''; }
+  if (el.hasAttribute('data-photos') && el.files.length) { addPhotos([...el.files]); el.value = ''; }
+  if (el.id === 'ph-caption') { const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (ph) { ph.caption = el.value.trim(); dbPut(ph, 'photos'); } }
   if (el.hasAttribute('data-import') && el.files[0]) importBackup(el.files[0]);
 });
 document.addEventListener('keydown', (e) => {
@@ -668,6 +845,7 @@ window.addEventListener('online', () => { refreshRates(); refreshWeather(); });
 
 // ---------- boot ----------
 (async () => {
+  applyTheme();
   await loadDocs();
   render();
   if (S.trip) { refreshRates(); refreshWeather(); }
