@@ -240,3 +240,13 @@ input[type="date"], input[type="datetime-local"], input[type="time"] { -webkit-a
 .bar { height: 10px; border-radius: 10px; background: var(--line); overflow: hidden; margin-top: 6px; }
 .bar i { display: block; height: 100%; border-radius: 10px; transition: width .3s; }
 .topbar .icon-btn + .icon-btn { margin-inline-start: -2px; }
+
+/* ===== "Did you know" pop-up ===== */
+.dyk { position: fixed; left: 12px; right: 12px; bottom: calc(78px + var(--safe-bottom)); z-index: 30; max-width: 536px; margin: 0 auto;
+  background: var(--ink); color: var(--bg); border-radius: 18px; padding: 12px 14px 8px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  transform: translateY(140%); opacity: 0; transition: transform .45s cubic-bezier(.2,.9,.3,1.2), opacity .3s; pointer-events: none; }
+.dyk.on { transform: none; opacity: 1; pointer-events: auto; }
+.dyk-t { font-size: 12px; font-weight: 800; color: var(--accent); letter-spacing: .02em; }
+.dyk-x { font-size: 15px; line-height: 1.45; margin-top: 2px; }
+.dyk-b { display: flex; justify-content: space-between; margin-top: 4px; }
+.dyk-b button { color: inherit; opacity: .75; font-size: 13px; font-weight: 700; padding: 6px 2px; }

@@ -360,7 +360,7 @@ function finishOnboarding() {
     else { const old = Object.fromEntries(S.itinerary.map((x) => [x.date, x])); S.itinerary = tripDays().map((date) => old[date] || { date, items: [] }); }
     if (prev.dest !== d.dest) { S.conv.cur = null; S.weather = null; }
   }
-  OB = null; S.ui.tab = 'home'; saveNow(); render(); refreshWeather(); refreshRates();
+  OB = null; S.ui.tab = 'home'; saveNow(); render(); refreshWeather(); refreshRates(); if (!editing) setTimeout(() => showDYK(true), 2500);
 }
 
 // ---------- views ----------
@@ -416,7 +416,7 @@ function viewHome() {
       <button data-act="nav-hotel"><span>🧭</span>למלון</button>
       <button data-act="tab" data-tab="money"><span>💸</span>הוצאות</button>
       <button data-act="guide" data-g="dict"><span>🗣️</span>מילון</button>
-      <button data-act="guide" data-g="know"><span>💡</span>חשוב לדעת</button>
+      <button data-act="money-seg" data-k="rest"><span>🍽️</span>מסעדה</button>
       <button data-act="sos"><span>🆘</span>חירום</button>
     </div>
     ${flightCard()}
@@ -503,7 +503,72 @@ function viewDocs() {
   </div>`;
 }
 
+const moneySeg = () => `<div class="seg"><button class="${S.ui.money !== 'rest' ? 'on' : ''}" data-act="money-seg" data-k="exp">💸 הוצאות וממיר</button><button class="${S.ui.money === 'rest' ? 'on' : ''}" data-act="money-seg" data-k="rest">🍽️ מחשבון מסעדה</button></div>`;
+const num = (v) => parseFloat(String(v ?? '').replace(/,/g, '')) || 0;
+function calcState() {
+  const d = dest();
+  if (!S.calc) S.calc = { bill: '', cur: d.currency, tip: d.tipPct ?? 10, incl: false, mode: 'equal', n: Math.max(people().length, S.trip.people || 1), items: {}, payer: 'me' };
+  return S.calc;
+}
+function calcCompute() {
+  const c = calcState(), ps = people();
+  const bill = num(c.bill), pct = c.incl ? 0 : num(c.tip);
+  const tip = bill * pct / 100, grand = bill + tip;
+  let rows = [], warn = '';
+  if (c.mode === 'equal') {
+    const n = Math.max(1, c.n), base = bill / n;
+    rows = [{ name: n > 1 ? `כל אחד (${n} סועדים)` : 'הסכום', base, tip: base * pct / 100 }];
+  } else {
+    const sum = ps.reduce((a, p) => a + num(c.items[p.id]), 0), rest = bill - sum;
+    if (rest < -0.01) warn = `ההזמנות יוצאות ${fmtN(-rest)} יותר מהחשבון – כדאי לבדוק`;
+    const restEach = rest > 0 ? rest / ps.length : 0;
+    rows = ps.map((p) => { const base = num(c.items[p.id]) + restEach; return { id: p.id, name: p.name, base, tip: base * pct / 100 }; });
+    if (rest > 0.01) warn = `${fmtN(rest)} לא שויכו לאף אחד (מנות משותפות?) – חולקו שווה בשווה`;
+  }
+  return { c, bill, pct, tip, grand, rows, warn };
+}
+function niceRound(x) { if (!x) return 0; const step = Math.max(1, Math.pow(10, Math.floor(Math.log10(x)) - 2)); return Math.ceil(x / step) * step; }
+function calcResultHTML() {
+  const { c, bill, pct, tip, grand, rows, warn } = calcCompute();
+  if (!bill) return '<p class="muted" style="text-align:center;margin:0">מכניסים את הסכום שבחשבון ☝️</p>';
+  const per = ilsPer(c.cur), sym = CUR[c.cur] ? CUR[c.cur][1] : c.cur, money = (v) => `<span style="direction:ltr;display:inline-block">${fmtN(v)} ${sym}</span>`;
+  const r = niceRound(grand);
+  return `${rows.map((x) => `<div class="exp"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:12px">${money(x.base)} + טיפ ${money(x.tip)}</div></div><div class="amt" style="font-size:18px">${money(x.base + x.tip)}<small>₪${fmtN((x.base + x.tip) * per, 0)}</small></div></div>`).join('')}
+    ${warn ? `<p class="muted" style="font-size:13px;color:var(--accent)">⚠️ ${warn}</p>` : ''}
+    <div class="facts" style="margin-top:12px"><div class="fact"><small>טיפ (${pct}%)</small><b>${money(tip)}</b></div><div class="fact"><small>סה"כ לשלם</small><b>${money(grand)}</b></div>
+    <div class="fact wide"><small>בשקלים</small><b>₪${fmtN(grand * per, 0)}</b>${r > grand + 0.001 ? ` <span class="muted" style="font-size:13px">· אפשר לעגל ל-${money(r)}</span>` : ''}</div></div>`;
+}
+function viewRestaurant() {
+  const d = dest(), c = calcState(), ps = people();
+  const tips = [0, 5, 10, 12.5, 15, 18, 20];
+  return `<div class="card">
+      <label style="margin-top:0">כמה יצא החשבון?</label>
+      <div class="row"><input class="conv-amount" style="font-size:28px;padding:10px" inputmode="decimal" data-calc="bill" value="${esc(c.bill)}" placeholder="0"><select data-calc-sel="cur" style="flex:.7">${currencyOptions(c.cur)}</select></div>
+    </div>
+    <div class="card"><h3>💁 כמה טיפ?</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">ב${esc(d.city)}: ${esc(d.tipping)}</p>
+      <label class="tog" style="margin-bottom:10px"><input type="checkbox" data-calc-chk="incl" ${c.incl ? 'checked' : ''}> השירות כבר כלול בחשבון (service charge)</label>
+      ${c.incl ? '' : `<div class="chips">${tips.map((t) => `<button class="chip small-chip ${num(c.tip) === t ? 'on' : ''}" data-act="calc-tip" data-v="${t}">${t}%${t === d.tipPct ? ' ⭐' : ''}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><span class="muted" style="flex:none">אחר:</span><input inputmode="decimal" data-calc="tip" value="${esc(c.tip)}" style="max-width:90px"><span style="flex:none">%</span></div>`}
+    </div>
+    <div class="card"><h3>👥 איך מתחלקים?</h3>
+      <div class="seg"><button class="${c.mode === 'equal' ? 'on' : ''}" data-act="calc-mode" data-k="equal">שווה בשווה</button><button class="${c.mode === 'items' ? 'on' : ''}" data-act="calc-mode" data-k="items">כל אחד מה שהזמין</button></div>
+      ${c.mode === 'equal' ? `<div class="stepper" style="margin:4px 0"><button data-act="calc-n" data-d="1">+</button><b>${c.n}</b><button data-act="calc-n" data-d="-1">−</button></div><p class="muted" style="text-align:center;margin:0">סועדים</p>`
+      : `${ps.map((p) => `<div class="row" style="margin-bottom:8px"><b style="flex:.6">${esc(p.name)}</b><input inputmode="decimal" data-calc-item="${p.id}" value="${esc(c.items[p.id] || '')}" placeholder="כמה הזמין/ה"></div>`).join('')}
+         <button class="chip small-chip" style="border-style:dashed" data-act="person-add">+ להוסיף סועד</button>
+         <p class="muted" style="font-size:12px;margin:8px 0 0">מנות משותפות? משאירים אותן בחוץ – מה שלא שויך יתחלק שווה בשווה. הטיפ מתחלק לפי כמה כל אחד הזמין.</p>`}
+    </div>
+    <div class="section-title">כמה כל אחד משלם</div>
+    <div class="card" id="calc-res">${calcResultHTML()}</div>
+    <div class="card">
+      ${c.mode === 'equal' && ps.length > 1 ? `<select data-calc-sel="payer" style="margin-bottom:8px">${ps.map((p) => `<option value="${p.id}" ${p.id === c.payer ? 'selected' : ''}>שילם/ה את כל החשבון: ${esc(p.name)}</option>`).join('')}</select>` : ''}
+      <button class="btn" data-act="calc-save">💾 לרשום בהוצאות</button>
+      <button class="btn ghost" data-act="calc-clear" style="margin-top:4px">ניקוי</button>
+    </div>`;
+}
+
 function viewMoney() {
+  if (S.ui.money === 'rest') return `<div class="view">${moneySeg()}${viewRestaurant()}</div>`;
   const d = dest();
   const cur = S.conv.cur || d.currency;
   const per = ilsPer(cur);
@@ -517,7 +582,7 @@ function viewMoney() {
   const upd = S.rates ? new Date(S.rates.at) : null;
   const total = S.expenses.reduce((s, e) => s + e.amt * ilsPer(e.cur), 0);
   const ps = people();
-  return `<div class="view">
+  return `<div class="view">${moneySeg()}
     <div class="card">
       <select data-act-change="conv-cur">${currencyOptions(cur, false)}</select>
       <input class="conv-amount" inputmode="decimal" data-conv value="${esc(S.conv.amt)}" placeholder="0">
@@ -627,6 +692,7 @@ function openSettings() {
     <p class="muted" style="margin:10px 0 0;font-size:13px">יעד, תאריכים, מספר נוסעים ומה מחפשים</p></div>
     <div class="card"><h3>🌙 מצב תצוגה</h3><div class="seg" style="margin:0">${[['auto', 'אוטומטי'], ['light', '☀️ יום'], ['dark', '🌙 לילה']].map(([k, l]) => `<button class="${(S.ui.theme || 'auto') === k ? 'on' : ''}" data-act="theme" data-k="${k}">${l}</button>`).join('')}</div></div>
     <div class="card"><h3>🧭 אפליקציית ניווט</h3><div class="seg" style="margin:0">${[['', 'לשאול'], ['apple', 'Apple'], ['google', 'Google'], ['waze', 'Waze']].map(([k, l]) => `<button class="${(S.ui.mapApp || '') === k ? 'on' : ''}" data-act="map-set" data-k="${k}">${l}</button>`).join('')}</div></div>
+    <div class="card"><div class="row"><div><h3 style="margin:0">💡 חלונית "הידעתם?"</h3><p class="muted" style="margin:2px 0 0;font-size:13px">טיפ או עובדה מעניינת בכל פתיחה</p></div><button class="btn small ${S.ui.dykOff ? 'secondary' : ''}" style="flex:none" data-act="dyk-set">${S.ui.dykOff ? 'כבוי' : 'פעיל'}</button></div></div>
     <div class="card"><h3>💾 גיבוי</h3><p class="muted" style="margin:0 0 10px">כל המידע שמור רק בטלפון הזה. אפשר לשמור קובץ גיבוי ולשחזר ממנו, למשל במכשיר אחר.</p>
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
     <div class="card"><button class="btn danger" data-act="new-trip">🗑️ מחיקה והתחלת טיול חדש</button></div>
@@ -717,7 +783,7 @@ document.addEventListener('click', async (e) => {
     case 'ob-cancel': OB = null; render(); break;
     case 'ob-next': if (!obValid()) return; if (OB.step === 4) finishOnboarding(); else { OB.step++; render(); } window.scrollTo(0, 0); break;
     // nav
-    case 'tab': S.ui.tab = el.dataset.tab; save(); render(); break;
+    case 'tab': S.ui.tab = el.dataset.tab; save(); render(); if (el.dataset.tab === 'home') maybeDYK(); break;
     case 'guide': S.ui.guide = el.dataset.g; S.ui.tab = 'guide'; save(); render(); break;
     case 'settings': openSettings(); break;
     case 'close-sheet': closeSheet(); break;
@@ -774,6 +840,24 @@ document.addEventListener('click', async (e) => {
       S.expenses.push({ id: uid(), amt, cur: $('#exp-cur').value, desc: $('#exp-desc').value.trim(), date: iso(new Date()), who, personal: !!($('#exp-personal') && $('#exp-personal').checked) }); save(); render(); toast('נרשם ✓'); break;
     }
     case 'exp-del': S.expenses = S.expenses.filter((x) => x.id !== el.dataset.id); save(); render(); break;
+    // restaurant calculator
+    case 'money-seg': S.ui.money = el.dataset.k; S.ui.tab = 'money'; save(); render(); break;
+    case 'calc-tip': calcState().tip = +el.dataset.v; save(); render(); break;
+    case 'calc-mode': calcState().mode = el.dataset.k; save(); render(); break;
+    case 'calc-n': { const c = calcState(); c.n = Math.max(1, Math.min(40, c.n + +el.dataset.d)); save(); render(); break; }
+    case 'calc-clear': { const c = calcState(); c.bill = ''; c.items = {}; save(); render(); break; }
+    case 'calc-save': {
+      const { c, grand, rows } = calcCompute();
+      if (!grand) { toast('קודם מכניסים את סכום החשבון'); return; }
+      const date = iso(new Date());
+      if (c.mode === 'equal') S.expenses.push({ id: uid(), amt: Math.round(grand * 100) / 100, cur: c.cur, desc: '🍽️ מסעדה', date, who: people().some((p) => p.id === c.payer) ? c.payer : people()[0].id, personal: false });
+      else rows.forEach((r) => { const v = r.base + r.tip; if (v > 0) S.expenses.push({ id: uid(), amt: Math.round(v * 100) / 100, cur: c.cur, desc: '🍽️ מסעדה', date, who: r.id, personal: true }); });
+      c.bill = ''; c.items = {}; S.ui.money = 'exp'; save(); render(); toast('נרשם בהוצאות ✓'); break;
+    }
+    // did you know
+    case 'dyk-next': showDYK(true); break;
+    case 'dyk-close': hideDYK(); break;
+    case 'dyk-set': S.ui.dykOff = !S.ui.dykOff; save(); openSettings(); break;
     // theme
     case 'theme': S.ui.theme = el.dataset.k; applyTheme(); save(); openSettings(); break;
     case 'theme-toggle': S.ui.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyTheme(); save(); render(); break;
@@ -819,6 +903,13 @@ document.addEventListener('input', (e) => {
     return;
   }
   if (el.dataset.bind) { const path = el.dataset.bind.split('.'); let o = S; while (path.length > 1) { const k = path.shift(); o[k] = o[k] || {}; o = o[k]; } o[path[0]] = el.value; save(); return; }
+  if (el.dataset.calc || el.dataset.calcItem) {
+    const c = calcState();
+    if (el.dataset.calcItem) c.items[el.dataset.calcItem] = el.value; else c[el.dataset.calc] = el.value;
+    save(); const r = $('#calc-res'); if (r) r.innerHTML = calcResultHTML();
+    if (el.dataset.calc === 'tip') document.querySelectorAll('[data-act="calc-tip"]').forEach((b) => b.classList.toggle('on', +b.dataset.v === num(el.value)));
+    return;
+  }
   if (el.hasAttribute('data-conv')) {
     S.conv.amt = el.value; save();
     const cur = S.conv.cur || dest().currency, per = ilsPer(cur), amt = parseFloat(el.value.replace(/,/g, '')) || 0;
@@ -829,6 +920,8 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.actChange === 'conv-cur') { S.conv.cur = el.value; save(); render(); }
+  if (el.dataset.calcSel) { calcState()[el.dataset.calcSel] = el.value; save(); render(); }
+  if (el.dataset.calcChk) { calcState()[el.dataset.calcChk] = el.checked; save(); render(); }
   if (el.hasAttribute('data-file') && el.files.length) { addFiles([...el.files]); el.value = ''; }
   if (el.hasAttribute('data-photos') && el.files.length) { addPhotos([...el.files]); el.value = ''; }
   if (el.id === 'ph-caption') { const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (ph) { ph.caption = el.value.trim(); dbPut(ph, 'photos'); } }
@@ -843,12 +936,36 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('online', () => { refreshRates(); refreshWeather(); });
 
+// ---------- "הידעתם?" pop-up ----------
+let dykT;
+function dykPool() {
+  const d = dest(), k = S.trip && S.trip.dest;
+  return [...(window.DYK_DEST[k] || []).map((x) => [`🌍 ${d.city}`, x]), ...(d.tips || []).map((x) => [`💡 טיפ ל${d.city}`, x]), ...window.DYK.map((x) => ['✈️ הידעתם?', x])];
+}
+function showDYK(manual) {
+  if (!S.trip || OB || (S.ui.dykOff && !manual)) return;
+  const pool = dykPool(); if (!pool.length) return;
+  // walk through a shuffled order so facts don't repeat until all were shown
+  if (!S.ui.dykOrder || S.ui.dykOrder.length !== pool.length) { S.ui.dykOrder = pool.map((_, i) => i).sort(() => Math.random() - 0.5); S.ui.dykI = 0; }
+  const [title, text] = pool[S.ui.dykOrder[S.ui.dykI % pool.length]];
+  S.ui.dykI = (S.ui.dykI + 1) % pool.length; save();
+  let el = $('#dyk');
+  if (!el) { el = document.createElement('div'); el.id = 'dyk'; el.className = 'dyk'; document.body.appendChild(el); el.addEventListener('touchstart', () => clearTimeout(dykT), { passive: true }); }
+  el.innerHTML = `<div class="dyk-t">${esc(title)}</div><div class="dyk-x">${esc(text)}</div><div class="dyk-b"><button data-act="dyk-next">עוד אחד ←</button><button data-act="dyk-close" aria-label="סגירה">✕</button></div>`;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(dykT); dykT = setTimeout(hideDYK, 12000);
+}
+function hideDYK() { const el = $('#dyk'); if (el) el.classList.remove('on'); clearTimeout(dykT); }
+let dykLast = 0;
+function maybeDYK() { if (Date.now() - dykLast > 45000) { dykLast = Date.now(); setTimeout(() => showDYK(false), 900); } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeDYK(); });
+
 // ---------- boot ----------
 (async () => {
   applyTheme();
   await loadDocs();
   render();
-  if (S.trip) { refreshRates(); refreshWeather(); }
+  if (S.trip) { refreshRates(); refreshWeather(); maybeDYK(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();
