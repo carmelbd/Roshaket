@@ -425,3 +425,17 @@ input, select, textarea { background: rgba(255, 255, 255, .8); }
 .summary-cta { display: flex; align-items: center; gap: 10px; background: linear-gradient(135deg, #2BB3A8, #1f6feb); color: #fff; cursor: pointer; }
 .summary-cta b { display: block; font-size: 17px; } .summary-cta small { opacity: .92; font-size: 13px; line-height: 1.35; display: block; margin-top: 2px; }
 .summary-cta span { margin-inline-start: auto; font-size: 22px; }
+
+/* no double-tap zoom anywhere */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* accessibility */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+:root[data-contrast="high"] { --muted: #374151; --line: #8b929e; }
+:root[data-contrast="high"][data-theme="dark"] { --muted: #d4d8e0; --line: #6b7280; }
+:root[data-contrast="high"] #bgimg { display: none; }
+:root[data-contrast="high"] body { background-image: none !important; }
+:root[data-contrast="high"] .card, :root[data-contrast="high"] .sheet, :root[data-contrast="high"] input, :root[data-contrast="high"] textarea, :root[data-contrast="high"] select { border: 1.5px solid var(--line); }
+:root[data-contrast="high"] .tab { color: var(--ink); }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; } }
+.viewer .vbody { overflow: hidden; }

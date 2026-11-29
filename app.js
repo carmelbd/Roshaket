@@ -3,7 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -35,6 +35,17 @@ function applyTheme() {
   const dark = pref === 'dark' || (pref === 'auto' && darkMQ.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#12151b' : '#f4f1ec'));
+  applyA11y();
+}
+// accessibility: text size, high contrast, less motion
+function applyA11y() {
+  const u = S.ui || {}, r = document.documentElement;
+  r.dataset.contrast = u.contrast ? 'high' : '';
+  r.dataset.motion = u.motion ? 'reduce' : '';
+  // bigger text = a narrower layout viewport shown at a larger scale (no sideways overflow, unlike CSS zoom)
+  const fs = u.fs || 1, vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.setAttribute('content', fs === 1 ? 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+    : `width=${Math.round((screen.width || 390) / fs)}, initial-scale=${fs}, maximum-scale=${fs}, minimum-scale=${fs}, user-scalable=no, viewport-fit=cover`);
 }
 darkMQ.addEventListener && darkMQ.addEventListener('change', applyTheme);
 function load() {
@@ -739,7 +750,7 @@ function render() {
   root.innerHTML = `<header class="topbar">${BRAND}<span class="grow"></span><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button><button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button></header>
     <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${tab === 'summary' ? viewSummary() : VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
-  tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab || (tab === 'summary' && k === 'plan') ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="ti">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
+  tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab || (tab === 'summary' && k === 'plan') ? 'active' : ''}" data-act="tab" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
   window.scrollTo(0, y); render.lastTab = tab;
 }
 
@@ -747,7 +758,7 @@ function render() {
 function sheet(html) {
   closeSheet();
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'sheet';
-  bg.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
   bg.addEventListener('click', (e) => { if (e.target === bg) closeSheet(); });
   document.body.appendChild(bg);
 }
@@ -775,6 +786,11 @@ function openSettings() {
     <p class="muted" style="margin:10px 0 0;font-size:13px">יעד, תאריכים, מספר נוסעים ומה מחפשים</p></div>
     <div class="card"><h3>🌙 מצב תצוגה</h3><div class="seg" style="margin:0">${[['auto', 'אוטומטי'], ['light', '☀️ יום'], ['dark', '🌙 לילה']].map(([k, l]) => `<button class="${(S.ui.theme || 'auto') === k ? 'on' : ''}" data-act="theme" data-k="${k}">${l}</button>`).join('')}</div></div>
     <div class="card"><h3>🧭 אפליקציית ניווט</h3><div class="seg" style="margin:0">${[['', 'לשאול'], ['apple', 'Apple'], ['google', 'Google'], ['waze', 'Waze']].map(([k, l]) => `<button class="${(S.ui.mapApp || '') === k ? 'on' : ''}" data-act="map-set" data-k="${k}">${l}</button>`).join('')}</div></div>
+    <div class="card"><h3>♿ נגישות</h3>
+      <label style="margin-top:0">גודל טקסט</label><div class="seg" style="margin:0 0 12px">${[[1, 'רגיל'], [1.12, 'גדול'], [1.25, 'גדול מאוד']].map(([k, l]) => `<button class="${(S.ui.fs || 1) === k ? 'on' : ''}" data-act="a11y-fs" data-k="${k}" aria-pressed="${(S.ui.fs || 1) === k}">${l}</button>`).join('')}</div>
+      <div class="row" style="margin-bottom:10px"><div><b>ניגודיות גבוהה</b><p class="muted" style="margin:2px 0 0;font-size:13px">טקסט כהה יותר, מסגרות ובלי תמונת רקע</p></div><button class="btn small ${S.ui.contrast ? '' : 'secondary'}" style="flex:none" data-act="a11y-tog" data-k="contrast" aria-pressed="${!!S.ui.contrast}">${S.ui.contrast ? 'פעיל' : 'כבוי'}</button></div>
+      <div class="row"><div><b>פחות אנימציות</b><p class="muted" style="margin:2px 0 0;font-size:13px">בלי תנועות ומעברים</p></div><button class="btn small ${S.ui.motion ? '' : 'secondary'}" style="flex:none" data-act="a11y-tog" data-k="motion" aria-pressed="${!!S.ui.motion}">${S.ui.motion ? 'פעיל' : 'כבוי'}</button></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">הגדלה בצביטה כבויה כדי שהמסך לא יקפוץ. בתמונות ובכרטיסים אפשר עדיין להגדיל עם שתי אצבעות או בלחיצה כפולה.</p></div>
     <div class="card"><div class="row"><div><h3 style="margin:0">💡 חלונית "הידעתם?"</h3><p class="muted" style="margin:2px 0 0;font-size:13px">טיפ או עובדה מעניינת בכל פתיחה</p></div><button class="btn small ${S.ui.dykOff ? 'secondary' : ''}" style="flex:none" data-act="dyk-set">${S.ui.dykOff ? 'כבוי' : 'פעיל'}</button></div></div>
     <div class="card"><h3>👥 טסים ביחד?</h3><p class="muted" style="margin:0 0 10px">שולחים את כל הטיול למי שטס איתך, והוא/היא מקבל/ת הכל מוכן.</p>
       <div class="grid2"><button class="btn" data-act="share-open">⬆️ שיתוף הטיול</button><label class="btn secondary" style="margin:0">📥 קבלת טיול מחבר<input type="file" accept="application/json,.json" hidden data-recv></label></div></div>
@@ -809,7 +825,7 @@ async function openDoc(id) {
   el.innerHTML = `<div class="vbar"><button data-act="close-viewer">✕ סגירה</button><button data-act="doc-rename" data-id="${id}">✏️ שם</button>${doc.type === 'pdf' ? `<a href="${url}" target="_blank" style="color:#fff;font-weight:700">פתיחה ↗</a>` : ''}<button data-act="doc-del" data-id="${id}">🗑️</button></div>
     <div class="vbody">${doc.type === 'img' ? `<img src="${url}" alt="">` : `<iframe src="${url}"></iframe>`}</div>`;
   el.dataset.url = url;
-  document.body.appendChild(el);
+  document.body.appendChild(el); enablePinch(el.querySelector('.vbody img'));
 }
 function openPhoto(id) {
   const ph = PHOTOS.find((x) => x.id === id); if (!ph) return;
@@ -818,8 +834,36 @@ function openPhoto(id) {
   el.innerHTML = `<div class="vbar"><button data-act="close-viewer">✕</button><button data-act="photo-star" data-id="${id}">${ph.star ? '⭐ חשובה' : '☆ חשובה'}</button><button data-act="photo-share" data-id="${id}">⬆️ שמירה / שיתוף</button><button data-act="photo-del" data-id="${id}">🗑️</button></div>
     <div class="vbody" style="background:#000"><img src="${url}" alt=""></div>
     <div style="padding:10px 14px calc(var(--safe-bottom) + 12px)"><input id="ph-caption" data-id="${id}" value="${esc(ph.caption)}" placeholder="✍️ להוסיף כיתוב..." style="background:#1c2028;color:#fff;border-color:#333"><div style="color:#9aa3b2;font-size:12px;margin-top:6px;text-align:center">${new Date(ph.taken).toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>`;
-  document.body.appendChild(el);
+  document.body.appendChild(el); enablePinch(el.querySelector('.vbody img'));
 }
+// pinch / double-tap zoom inside the photo & ticket viewer (the rest of the app doesn't zoom)
+function enablePinch(img) {
+  if (!img) return;
+  let sc = 1, x = 0, y = 0, st = null, lastTap = 0;
+  const apply = (anim) => { img.style.transition = anim ? 'transform .2s' : 'none'; img.style.transform = `translate(${x}px,${y}px) scale(${sc})`; };
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  img.style.touchAction = 'none';
+  img.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) { st = { m: 'pinch', d: dist(e.touches), sc }; return; }
+    if (e.touches.length !== 1) return;
+    const now = Date.now();
+    if (now - lastTap < 300) { sc = sc > 1 ? 1 : 2.5; x = y = 0; apply(true); lastTap = 0; st = null; return; }
+    lastTap = now; st = { m: 'pan', px: e.touches[0].clientX, py: e.touches[0].clientY, x, y };
+  }, { passive: true });
+  img.addEventListener('touchmove', (e) => {
+    if (!st) return; e.preventDefault();
+    if (st.m === 'pinch' && e.touches.length === 2) sc = Math.min(5, Math.max(1, st.sc * dist(e.touches) / st.d));
+    else if (st.m === 'pan' && sc > 1) { x = st.x + e.touches[0].clientX - st.px; y = st.y + e.touches[0].clientY - st.py; }
+    apply(false);
+  }, { passive: false });
+  img.addEventListener('touchend', (e) => {
+    if (e.touches.length === 1 && st && st.m === 'pinch') { st = { m: 'pan', px: e.touches[0].clientX, py: e.touches[0].clientY, x, y }; return; }
+    if (!e.touches.length) { if (sc < 1.05) { sc = 1; x = y = 0; apply(true); } st = null; }
+  });
+}
+// no page zoom: pinch and double-tap don't enlarge the app (iOS ignores user-scalable=no, so block its gesture events)
+['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && !e.target.closest('.vbody img')) e.preventDefault(); }, { passive: false });
 function closeViewer() { const v = $('#viewer'); if (v) { URL.revokeObjectURL(v.dataset.url); v.remove(); } }
 
 async function exportBackup() {
@@ -858,7 +902,7 @@ function places() {
 }
 const placePhotos = (id) => PHOTOS.filter((p) => p.place === id).sort((a, b) => a.taken - b.taken);
 const tagEmoji = (k) => { const x = window.INTERESTS.find((i) => i[0] === k); return x ? x[1] : '📍'; };
-const starsHTML = (n, act, id, big) => `<span class="stars ${big ? 'big' : ''}">${[1, 2, 3, 4, 5].map((i) => act ? `<button data-act="${act}" data-id="${id || ''}" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="${i} כוכבים">★</button>` : `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const starsHTML = (n, act, id, big) => `<span class="stars ${big ? 'big' : ''}" role="group" aria-label="דירוג ${n || 0} מתוך 5">${[1, 2, 3, 4, 5].map((i) => act ? `<button data-act="${act}" data-id="${id || ''}" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="${i} כוכבים">★</button>` : `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
 const planSeg = () => `<div class="seg"><button class="${S.ui.plan !== 'places' ? 'on' : ''}" data-act="plan-seg" data-k="plan">🗓️ לו"ז</button><button class="${S.ui.plan === 'places' ? 'on' : ''}" data-act="plan-seg" data-k="places">📍 מקומות</button></div>`;
 function placeCard(p) {
   const ph = placePhotos(p.id);
@@ -1019,7 +1063,7 @@ const SUM_CSS = `
 .sum-collage figcaption{position:absolute;inset:auto 0 0 0;padding:18px 8px 6px;font-size:12px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65))}
 .sum-day{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.45}.sum-day:last-child{border:0}.sum-day b{flex:none;width:48px;color:var(--accent)}
 .sum-foot{text-align:center;color:var(--muted);font-size:13px;margin:20px 0 8px}.sum-foot a{color:var(--accent);font-weight:800}
-.stars{display:inline-flex;gap:2px;direction:ltr}.stars i,.stars button{font-style:normal;color:#d5d8de;font-size:16px;padding:0;background:none;border:0;line-height:1}
+.stars{display:inline-flex;gap:2px;direction:rtl}.stars i,.stars button{font-style:normal;color:#d5d8de;font-size:16px;padding:0;background:none;border:0;line-height:1}
 .stars .on{color:#f5b301}.stars.big button{font-size:40px;padding:0 4px;cursor:pointer}
 .place-strip{display:flex;gap:4px;margin-top:8px;overflow-x:auto}.place-strip img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}`;
 const SUM_FILE_CSS = `:root{--card:#fff;--ink:#1c2330;--muted:#6b7280;--line:#eceae6;--accent:#ff7a59}
@@ -1255,6 +1299,8 @@ document.addEventListener('click', async (e) => {
     case 'dyk-set': S.ui.dykOff = !S.ui.dykOff; save(); openSettings(); break;
     // theme
     case 'theme': S.ui.theme = el.dataset.k; applyTheme(); save(); openSettings(); break;
+    case 'a11y-fs': S.ui.fs = +el.dataset.k; applyA11y(); save(); openSettings(); break;
+    case 'a11y-tog': { const k = el.dataset.k; S.ui[k] = !S.ui[k]; applyA11y(); save(); openSettings(); break; }
     case 'theme-toggle': S.ui.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyTheme(); save(); render(); break;
     // navigation
     case 'map-set': S.ui.mapApp = el.dataset.k; save(); openSettings(); break;
