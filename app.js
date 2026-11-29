@@ -3,7 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -378,7 +378,8 @@ function renderOnboarding() {
   let body = '';
   if (st === 0) {
     body = `<div class="ob-logo"><img class="lm" src="img/logo-mark.png" alt=""><img class="lw" src="img/logo-word.png" alt="Roshaket – טסים בראש שקט"></div><p class="lead" style="text-align:center">כל הטיול באפליקציה אחת: לו"ז, רשימת ציוד, כרטיסים, ממיר מטבע, מילון וטיפים.<br>הכל נשמר רק אצלך בטלפון ועובד גם בלי אינטרנט.</p>
-      <label>איך קוראים לך? (לא חובה)</label><input data-ob="name" value="${esc(d.name)}" placeholder="השם שלך">`;
+      <label>איך קוראים לך? (לא חובה)</label><input data-ob="name" value="${esc(d.name)}" placeholder="השם שלך">
+      <label class="recv-link">📥 קיבלתי טיול מחבר/ה – לפתוח את הקובץ<input type="file" accept="application/json,.json" hidden data-recv></label>`;
   } else if (st === 1) {
     body = `<h1>${OB.newTrip ? 'טיול חדש! לאן? 🌍' : 'לאן טסים? 🌍'}</h1><p class="lead">בוחרים יעד ואני מכין לך הכל</p><div class="dest-grid">` +
       window.DEST_ORDER.map((k) => `<button class="dest ${d.dest === k ? 'on' : ''}" data-act="ob-dest" data-k="${k}"><span class="f">${D[k].flag}</span>${D[k].city}</button>`).join('') +
@@ -771,6 +772,8 @@ function openSettings() {
     <div class="card"><h3>🌙 מצב תצוגה</h3><div class="seg" style="margin:0">${[['auto', 'אוטומטי'], ['light', '☀️ יום'], ['dark', '🌙 לילה']].map(([k, l]) => `<button class="${(S.ui.theme || 'auto') === k ? 'on' : ''}" data-act="theme" data-k="${k}">${l}</button>`).join('')}</div></div>
     <div class="card"><h3>🧭 אפליקציית ניווט</h3><div class="seg" style="margin:0">${[['', 'לשאול'], ['apple', 'Apple'], ['google', 'Google'], ['waze', 'Waze']].map(([k, l]) => `<button class="${(S.ui.mapApp || '') === k ? 'on' : ''}" data-act="map-set" data-k="${k}">${l}</button>`).join('')}</div></div>
     <div class="card"><div class="row"><div><h3 style="margin:0">💡 חלונית "הידעתם?"</h3><p class="muted" style="margin:2px 0 0;font-size:13px">טיפ או עובדה מעניינת בכל פתיחה</p></div><button class="btn small ${S.ui.dykOff ? 'secondary' : ''}" style="flex:none" data-act="dyk-set">${S.ui.dykOff ? 'כבוי' : 'פעיל'}</button></div></div>
+    <div class="card"><h3>👥 טסים ביחד?</h3><p class="muted" style="margin:0 0 10px">שולחים את כל הטיול למי שטס איתך, והוא/היא מקבל/ת הכל מוכן.</p>
+      <div class="grid2"><button class="btn" data-act="share-open">⬆️ שיתוף הטיול</button><label class="btn secondary" style="margin:0">📥 קבלת טיול מחבר<input type="file" accept="application/json,.json" hidden data-recv></label></div></div>
     <div class="card"><h3>💾 גיבוי</h3><p class="muted" style="margin:0 0 10px">כל המידע שמור רק בטלפון הזה. אפשר לשמור קובץ גיבוי ולשחזר ממנו, למשל במכשיר אחר.</p>
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
     <div class="card"><div class="grid2"><button class="btn secondary" data-act="trips">🧳 הטיולים שלי</button><button class="btn secondary" data-act="trip-new">➕ טיול חדש</button></div>
@@ -840,6 +843,84 @@ async function importBackup(file) {
   } catch (e) { toast('הקובץ לא תקין'); }
 }
 
+// ---------- share the whole trip with a travel buddy (file via WhatsApp / AirDrop, no server) ----------
+const blobToData = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+const tripCity = (t) => (t.dest !== 'custom' && D[t.dest] ? D[t.dest].city : (t.custom && t.custom.city) || 'היעד');
+const tripFlag = (t) => (t.dest !== 'custom' && D[t.dest] ? D[t.dest].flag : '🌍');
+function openShare() {
+  const nd = DOCS.length, np = PHOTOS.length;
+  sheet(`<h2>👥 שיתוף הטיול</h2>
+    <p class="muted" style="margin-top:0">שולחים את כל הטיול למי שטס איתך: לו"ז, רשימת ציוד, טיסה, הוצאות ופתקים. הוא/היא פותח/ת את הקובץ באפליקציה – ולא צריך למלא כלום מחדש.</p>
+    <div class="card">
+      <label class="tog" style="margin-bottom:10px"><input type="checkbox" id="sh-docs" ${nd ? 'checked' : 'disabled'}> 🎫 לצרף מסמכים וכרטיסים (${nd})</label>
+      <label class="tog"><input type="checkbox" id="sh-photos" ${np ? '' : 'disabled'}> 📸 לצרף תמונות מהגלריה (${np})</label>
+      ${nd ? '<p class="muted" style="font-size:12px;margin:10px 0 0">💡 מסמכים אישיים (כמו צילום דרכון) עוברים גם הם – אפשר לבטל את הסימון.</p>' : ''}
+    </div>
+    <button class="btn" data-act="share-send">⬆️ שליחה (וואטסאפ / AirDrop)</button>
+    <div class="card" style="margin-top:14px"><b>ומה עושה מי שקיבל?</b>
+      <ol class="muted" style="margin:6px 0 0;padding-inline-start:20px;font-size:14px;line-height:1.6"><li>שומר/ת את הקובץ ("שמירה בקבצים")</li><li>פותח/ת את ראש שקט ← ⚙️ ← <b>"📥 קבלת טיול מחבר"</b></li><li>בוחר/ת את הקובץ – והטיול נכנס כטיול נוסף ✓</li></ol></div>
+    <button class="btn ghost" data-act="close-sheet">סגירה</button>`);
+}
+async function shareTrip() {
+  saveNow();
+  const withDocs = !!($('#sh-docs') && $('#sh-docs').checked), withPhotos = !!($('#sh-photos') && $('#sh-photos').checked);
+  if (withDocs || withPhotos) toast('מכין את הקובץ...');
+  const pack = (arr) => Promise.all(arr.map(async (d) => ({ ...d, blob: undefined, data: await blobToData(d.blob) })));
+  const payload = { app: 'roshaket-trip', v: 1, from: (S.trip.name || '').trim(), sent: Date.now(), trip: tripSnap(), docs: withDocs ? await pack(DOCS) : [], photos: withPhotos ? await pack(PHOTOS) : [] };
+  const city = tripCity(S.trip);
+  const name = `roshaket-trip-${S.trip.dest === 'custom' ? 'trip' : S.trip.dest}-${S.trip.from || iso(new Date())}.json`;
+  const file = new File([JSON.stringify(payload)], name, { type: 'application/json' });
+  const text = `${payload.from ? payload.from + ' שיתף/ה' : 'שיתפו'} איתך את הטיול ל${city} ✈️\nשומרים את הקובץ, ואז באפליקציית ראש שקט: ⚙️ ← "📥 קבלת טיול מחבר".\nאין לך את האפליקציה? ${location.origin + location.pathname}`;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text }); closeSheet(); toast('נשלח ✓'); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  closeSheet(); toast('הקובץ נשמר – שלחו אותו למי שטס איתכם');
+}
+let RECV = null;
+async function receiveTrip(file) {
+  let j; try { j = JSON.parse(await file.text()); } catch (e) { toast('הקובץ לא תקין'); return; }
+  if (j && j.app === 'trip-pocket' && j.state) { importBackup(file); return; } // a full backup file – use restore
+  if (!j || j.app !== 'roshaket-trip' || !j.trip || !j.trip.trip) { toast('זה לא קובץ טיול של ראש שקט'); return; }
+  RECV = { j, who: null };
+  const t = j.trip, ppl = (t.people || []).filter((p) => p.id !== 'me');
+  const days = (t.itinerary || []).length, nd = (j.docs || []).length, np = (j.photos || []).length;
+  const myName = (S.trip && S.trip.name) || S.ui.lastName || (OB && OB.data.name) || '';
+  sheet(`<h2>📥 ${tripFlag(t.trip)} טיול ל${esc(tripCity(t.trip))}</h2>
+    <p class="muted" style="margin-top:0">${j.from ? `<b>${esc(j.from)}</b> שיתף/ה איתך את הטיול. ` : ''}${t.trip.from && t.trip.to ? `${fmtDay(t.trip.from)} – ${fmtDay(t.trip.to)} · ` : ''}${days} ימים בלו"ז${nd ? ` · ${nd} מסמכים` : ''}${np ? ` · ${np} תמונות` : ''}</p>
+    ${ppl.length ? `<label>מי את/ה ברשימת הנוסעים?</label><div class="chips">${ppl.map((p) => `<button class="chip" data-act="recv-who" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}<button class="chip" data-act="recv-who" data-id="">מישהו אחר</button></div>` : ''}
+    <label>השם שלך</label><input id="rv-name" value="${esc(myName)}" placeholder="השם שלך">
+    <button class="btn" style="margin-top:16px" data-act="recv-go">✓ הוספת הטיול</button>
+    <p class="muted" style="font-size:12px;text-align:center">הטיול ייכנס כטיול נוסף – שום דבר קיים אצלך לא יימחק.</p>
+    <button class="btn ghost" data-act="close-sheet">ביטול</button>`);
+}
+async function applyReceived(myName, whoId) {
+  const j = RECV.j, t = clone(j.trip);
+  const senderId = 'p' + uid().slice(0, 8), map = { me: senderId };
+  let ppl = (t.people && t.people.length ? t.people : [{ id: 'me', name: j.from || (t.trip && t.trip.name) || 'חבר/ה' }]).map((p) => ({ ...p }));
+  const sender = ppl.find((p) => p.id === 'me'); if (sender) { sender.id = senderId; if (j.from && (!sender.name || sender.name === 'אני')) sender.name = j.from; }
+  let mine = whoId && ppl.find((p) => p.id === whoId);
+  if (!mine && myName) mine = ppl.find((p) => p.id !== senderId && p.name.trim() === myName);
+  if (mine) map[mine.id] = 'me'; else { mine = { name: '' }; ppl.push(mine); }
+  mine.id = 'me'; mine.name = myName || mine.name || 'אני';
+  t.people = [mine, ...ppl.filter((p) => p !== mine)];
+  const re = (id) => (id in map ? map[id] : id);
+  (t.expenses || []).forEach((e) => (e.who = re(e.who || 'me')));
+  if (t.calc) {
+    const c = t.calc, rk = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [re(k), v]));
+    c.items = rk(c.items); c.skip = rk(c.skip); if (c.payer) c.payer = re(c.payer);
+  }
+  t.trip.name = myName;
+  if (S.trip) S.trips[S.curTrip] = tripSnap();
+  clearTripKeys(); Object.assign(S, t);
+  const id = uid(); S.curTrip = id; S.conv.cur = null; S.ui.dykOrder = null; S.ui.tab = 'home'; S.ui.lastWho = 'me';
+  for (const [arr, st] of [[j.docs || [], 'docs'], [j.photos || [], 'photos']]) for (const d of arr) {
+    try { const blob = await (await fetch(d.data)).blob(); const o = { ...d, id: uid(), trip: id, blob }; delete o.data; await dbPut(o, st); } catch (e) {}
+  }
+  OB = null; RECV = null; await loadDocs(); saveNow(); closeSheet(); render(); refreshRates(); refreshWeather();
+  toast(`הטיול ל${tripCity(S.trip)} נוסף ✓`);
+}
+
 function speak(text) {
   if (!('speechSynthesis' in window)) { toast('אין תמיכה בהשמעה'); return; }
   const t = text.split(' / ')[0].replace(/\(.*?\)/g, '').trim();
@@ -877,6 +958,10 @@ document.addEventListener('click', async (e) => {
     case 'trip-new': closeSheet(); startOnboarding(false, true); break;
     case 'trip-del': deleteTrip(el.dataset.id); break;
     case 'export': exportBackup(); break;
+    case 'share-open': closeSheet(); openShare(); break;
+    case 'share-send': shareTrip(); break;
+    case 'recv-who': { RECV.who = el.dataset.id || null; document.querySelectorAll('[data-act="recv-who"]').forEach((b) => b.classList.toggle('on', b === el)); const p = RECV.who && RECV.j.trip.people.find((x) => x.id === RECV.who); if (p) $('#rv-name').value = p.name; else if (!el.dataset.id) { $('#rv-name').value = ''; $('#rv-name').focus(); } break; }
+    case 'recv-go': { const nm = $('#rv-name').value.trim(); if (!nm) { toast('מה השם שלך?'); $('#rv-name').focus(); return; } applyReceived(nm, RECV.who); break; }
     // plan
     case 'regen-plan': {
       if (!await ask({ title: 'לבנות מחדש את הלו"ז?', text: 'השינויים שעשית בלו"ז יוחלפו בלו"ז חדש.', ok: 'בנה מחדש', icon: '🔄', danger: false })) return;
@@ -1063,6 +1148,7 @@ document.addEventListener('change', (e) => {
   if (el.hasAttribute('data-photos') && el.files.length) { addPhotos([...el.files]); el.value = ''; }
   if (el.id === 'ph-caption') { const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (ph) { ph.caption = el.value.trim(); dbPut(ph, 'photos'); } }
   if (el.hasAttribute('data-import') && el.files[0]) importBackup(el.files[0]);
+  if (el.hasAttribute('data-recv') && el.files[0]) { receiveTrip(el.files[0]); el.value = ''; }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
