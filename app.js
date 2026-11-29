@@ -3,7 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -962,44 +962,49 @@ function summaryData() {
 }
 // one markup for the in-app page and the shared file; img(photo, px) gives the picture url
 function summaryBody(x, img, file) {
-  const d = x.d, r = S.review || {}, names = people().map((p) => p.name), days = x.days;
+  const d = x.d, r = S.review || {}, names = people().map((p) => p.name), days = x.days, we = names.length > 1;
   const coverUrl = x.cover ? img(x.cover, 1200) : x.bg;
-  const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  let h = `<div class="sum-cover" style="background-image:url('${coverUrl}')"><div class="sum-cover-in">
-      <div class="flag">${d.flag}</div><small>הטיול ${names.length > 1 ? 'שלנו' : 'שלי'} ל</small><h2>${esc(d.city)}</h2>
+  const sec = (ic, t) => `<div class="sum-sec"><span>${ic}</span>${t}</div>`;
+  const tile = (ic, v, l) => `<div><i>${ic}</i><b>${v}</b><span>${l}</span></div>`;
+  let h = `<div class="sum-cover" style="background-image:url('${coverUrl}')"><div class="sum-badge">✈️ roshaket · סיכום טיול</div><div class="sum-cover-in">
+      <div class="sum-kicker">${d.flag} ${we ? 'הטיול שלנו' : 'הטיול שלי'} ל</div><h2>${esc(d.city)}</h2>
       <div class="sub">${fmtD(days[0])}–${fmtD(days[days.length - 1])} · ${days.length} ימים${d.country ? ' · ' + esc(d.country) : ''}</div>
-      ${names.length > 1 ? `<div class="sub">👥 ${names.map(esc).join(' · ')}</div>` : ''}
-      ${r.stars ? `<div class="sum-stars">${'★'.repeat(r.stars)}<span>${'★'.repeat(5 - r.stars)}</span></div>` : ''}</div></div>
-    <div class="sum-stats">${tile(days.length, 'ימים')}${tile(x.visited.length, 'מקומות')}${tile(x.moments.length, 'רגעים')}${tile(x.total ? '₪' + fmtN(x.total, 0) : '–', 'הוצאות')}</div>`;
+      ${we ? `<div class="sum-people">${names.map((n) => `<span>${esc(n)}</span>`).join('')}</div>` : ''}
+      ${r.stars ? `<div class="sum-stars" aria-label="דירוג ${r.stars} מתוך 5">${'★'.repeat(r.stars)}<span>${'★'.repeat(5 - r.stars)}</span></div>` : ''}</div></div>
+    <div class="sum-stats">${tile('🗓️', days.length, 'ימים')}${tile('📍', x.visited.length, 'מקומות')}${tile('📸', x.moments.length, 'רגעים')}${tile('💸', x.total ? '₪' + fmtN(x.total, 0) : '–', 'הוצאות')}</div>`;
   if (file) {
-    if (r.text || r.best || r.tip) h += `<div class="card">${r.text ? `<div class="sum-quote">"${esc(r.text)}"</div>` : ''}${r.best ? `<p><b>🏆 הרגע הכי טוב:</b> ${esc(r.best)}</p>` : ''}${r.tip ? `<p><b>💡 טיפ למי שטס אחרינו:</b> ${esc(r.tip)}</p>` : ''}</div>`;
+    if (r.text) h += `<div class="sum-review"><div class="q">”</div><p>${esc(r.text)}</p>${names.length ? `<small>— ${names.map(esc).join(we ? ', ' : '')}</small>` : ''}</div>`;
+    if (r.best || r.tip) h += `<div class="sum-hl">${r.best ? `<div><i>🏆</i><small>הרגע הכי טוב</small><b>${esc(r.best)}</b></div>` : ''}${r.tip ? `<div><i>💡</i><small>טיפ למי שטס אחרינו</small><b>${esc(r.tip)}</b></div>` : ''}</div>`;
   } else {
-    h += `<div class="card"><h3>✍️ איך היה?</h3><div style="text-align:center;margin-bottom:8px">${starsHTML(r.stars || 0, 'trip-star', '', true)}</div>
+    h += `<div class="card sum-edit"><h3>✍️ איך היה?</h3><div style="text-align:center;margin-bottom:8px">${starsHTML(r.stars || 0, 'trip-star', '', true)}</div>
       <textarea data-bind="review.text" placeholder="במשפט או שניים – איך היה הטיול?">${esc(r.text)}</textarea>
       <label>🏆 הרגע הכי טוב</label><input data-bind="review.best" value="${esc(r.best)}" placeholder="למשל: השקיעה על הדנובה">
       <label>💡 טיפ למי שטס אחרינו</label><input data-bind="review.tip" value="${esc(r.tip)}" placeholder="למשל: להזמין את הפרלמנט מראש"></div>`;
   }
   if (x.best) {
     const bp = placePhotos(x.best.id)[0];
-    h += `<div class="card sum-best">${bp ? `<img src="${img(bp, 1000)}" alt="">` : ''}<div class="in"><small>🏆 המקום הכי שווה</small><h3>${esc(x.best.name)}</h3>${starsHTML(x.best.stars)}${x.best.review ? `<div class="sum-quote">"${esc(x.best.review)}"</div>` : ''}</div></div>`;
+    const cap = `<small>🏆 המקום הכי שווה</small><h3>${esc(x.best.name)}</h3>${starsHTML(x.best.stars)}`;
+    h += `<div class="sum-best">${bp ? `<div class="ph" style="background-image:url('${img(bp, 1000)}')"><div class="cap">${cap}</div></div>` : `<div class="in nophoto">${cap}</div>`}${x.best.review ? `<div class="in"><div class="sum-quote">${esc(x.best.review)}</div></div>` : ''}</div>`;
   }
   if (x.visited.length) {
-    h += `<div class="section-title">📍 איפה היינו</div>` + x.visited.map((p) => {
-      const ph = placePhotos(p.id);
-      return `<div class="card sum-place">${ph[0] ? `<img class="main" src="${img(ph[0], 400)}" alt="">` : `<div class="main ic">${tagEmoji(p.tag)}</div>`}<div><b>${esc(p.name)}</b><div>${p.stars ? starsHTML(p.stars) : ''}</div>${p.review ? `<p>${esc(p.review)}</p>` : ''}${ph.length > 1 ? `<div class="place-strip">${ph.slice(1, 5).map((q) => `<img src="${img(q, 300)}" alt="">`).join('')}</div>` : ''}</div></div>`;
+    const medal = ['🥇', '🥈', '🥉'];
+    h += sec('📍', 'איפה היינו') + x.visited.map((p, i) => {
+      const ph = placePhotos(p.id), m = p.stars && i < 3 ? `<em class="medal">${medal[i]}</em>` : '';
+      return `<div class="card sum-place"><div class="pic">${ph[0] ? `<img class="main" src="${img(ph[0], 400)}" alt="">` : `<div class="main ic">${tagEmoji(p.tag)}</div>`}${m}</div><div class="txt"><b>${esc(p.name)}</b>${p.stars ? `<div>${starsHTML(p.stars)}</div>` : ''}${p.review ? `<p>${esc(p.review)}</p>` : ''}${ph.length > 1 ? `<div class="place-strip">${ph.slice(1, 5).map((q) => `<img src="${img(q, 300)}" alt="">`).join('')}</div>` : ''}</div></div>`;
     }).join('');
   } else if (!file) h += `<div class="card" style="text-align:center"><b>📍 עוד אין מקומות בסיכום</b><p class="muted" style="margin:6px 0 10px">מסמנים "✓ ביקרנו", נותנים כוכבים ומוסיפים תמונות</p><button class="btn secondary small" data-act="places-go">למקומות ←</button></div>`;
   if (x.moments.length) {
-    h += `<div class="section-title">📸 רגעים מהטיול</div><div class="sum-collage">${x.moments.slice(0, 9).map((p, i) => `<figure${file ? '' : ` data-act="photo-open" data-id="${p.id}"`}><img src="${img(p, i ? 400 : 900)}" alt="">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}</figure>`).join('')}</div>`;
+    const c = x.moments.length, n = c >= 9 ? 9 : c >= 6 ? 6 : c >= 3 ? 3 : c;
+    h += sec('📸', 'רגעים מהטיול') + `<div class="sum-collage ${n < 3 ? 'c' + n : ''}">${x.moments.slice(0, n).map((p, i) => `<figure${file ? '' : ` data-act="photo-open" data-id="${p.id}"`}><img src="${img(p, i ? 400 : 900)}" alt="">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}</figure>`).join('')}</div>`;
   }
   if (x.dayRows.length) {
-    h += `<div class="section-title">🗓️ יום אחרי יום</div><div class="card">${x.dayRows.map((rw) => `<div class="sum-day"><b>יום ${rw.di + 1}</b><div>${rw.things.map(esc).join(' · ')}${rw.nph ? `${rw.things.length ? ' · ' : ''}<span class="muted">📸 ${rw.nph}</span>` : ''}</div></div>`).join('')}</div>`;
+    h += sec('🗓️', 'יום אחרי יום') + `<div class="card"><div class="sum-tl">${x.dayRows.map((rw) => `<div class="sum-tl-d"><b>יום ${rw.di + 1} · ${fmtDay(rw.date)}</b><div>${rw.things.map(esc).join(' · ')}${rw.nph ? `${rw.things.length ? ' · ' : ''}<span class="muted">📸 ${rw.nph} תמונות</span>` : ''}</div></div>`).join('')}</div></div>`;
   }
   if (S.expenses.length) {
-    const b = balances(), top = S.expenses.slice().sort((a, c) => c.amt * ilsPer(c.cur) - a.amt * ilsPer(a.cur)).slice(0, 3);
-    h += `<div class="section-title">💸 הכסף</div><div class="card"><div class="row"><span>סה"כ הוצאות</span><b style="font-size:20px">₪${fmtN(x.total, 0)}</b></div>
-      ${b.bal.length > 1 ? b.bal.map((p) => `<div class="row muted" style="font-size:14px"><span>${esc(p.name)} שילם/ה</span><span>₪${fmtN(p.paid, 0)}</span></div>`).join('') : `<div class="row muted" style="font-size:14px"><span>ממוצע ליום</span><span>₪${fmtN(x.total / days.length, 0)}</span></div>`}
-      <div class="muted" style="font-size:13px;margin-top:8px">הכי יקר: ${top.map((e) => `${esc(e.desc || 'הוצאה')} (₪${fmtN(e.amt * ilsPer(e.cur), 0)})`).join(' · ')}</div></div>`;
+    const b = balances(), mx = Math.max(1, ...b.bal.map((p) => p.paid)), top = S.expenses.slice().sort((a, c) => c.amt * ilsPer(c.cur) - a.amt * ilsPer(a.cur)).slice(0, 3);
+    h += sec('💸', 'הכסף') + `<div class="card sum-money"><div class="tot"><span>סה"כ הוצאות</span><b>₪${fmtN(x.total, 0)}</b><small>בערך ₪${fmtN(x.total / days.length, 0)} ליום${we ? ` · ₪${fmtN(x.total / names.length, 0)} לאדם` : ''}</small></div>
+      ${b.bal.length > 1 ? b.bal.map((p) => `<div class="who"><span>${esc(p.name)}</span><span>₪${fmtN(p.paid, 0)}</span></div><div class="sum-bar"><i style="width:${Math.round((p.paid / mx) * 100)}%"></i></div>`).join('') : ''}
+      <div class="tops">${top.map((e) => `<span>${esc(e.desc || 'הוצאה')} · ₪${fmtN(e.amt * ilsPer(e.cur), 0)}</span>`).join('')}</div></div>`;
   }
   return h;
 }
@@ -1009,7 +1014,7 @@ function viewSummary() {
   return `<div class="view sum">${summaryBody(x, (p) => purl(p), false)}
     <div class="grid2" style="margin-top:6px"><button class="btn" data-act="sum-share">⬆️ שיתוף הסיכום</button><button class="btn secondary" data-act="sum-text">💬 כטקסט</button></div>
     <p class="muted" style="font-size:12px;text-align:center;margin-top:8px">הסיכום נשלח כקובץ שנפתח בכל טלפון – עם כל התמונות</p>
-    <div class="sum-foot">נוצר עם <b>Roshaket</b> ✈️</div></div>`;
+    <div class="sum-foot"><img src="icons/roshaket-180.png?v=2" alt="">נוצר עם <b>Roshaket</b> ✈️</div></div>`;
 }
 async function shrinkData(p, max) { try { const im = await loadImg(p.blob); const c = toCanvas(im, max); URL.revokeObjectURL(im.src); return c.toDataURL('image/jpeg', 0.82); } catch (e) { return p.thumb; } }
 async function shareSummary() {
@@ -1020,10 +1025,11 @@ async function shareSummary() {
   for (const [k, p, w] of jobs) cache[k] = await shrinkData(p, w);
   let bgData = '';
   if (!x.cover) { try { const b = await (await fetch(x.bg)).blob(); bgData = await blobToData(b); } catch (e) {} }
+  let logoData = ''; try { logoData = await blobToData(await (await fetch('icons/roshaket-180.png?v=2')).blob()); } catch (e) {}
   let body = summaryBody(x, (p, w) => cache[p.id + ':' + w], true);
   if (bgData) body = body.replace(`url('${x.bg}')`, `url('${bgData}')`);
   const city = x.d.city, link = location.origin + location.pathname;
-  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הטיול ל${esc(city)} · Roshaket</title><style>${SUM_FILE_CSS}${SUM_CSS}</style></head><body><main class="sum">${body}<div class="sum-foot">נוצר עם <a href="${link}">Roshaket</a> ✈️ – כל הטיול באפליקציה אחת</div></main></body></html>`;
+  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הטיול ל${esc(city)} · Roshaket</title><style>${SUM_FILE_CSS}${SUM_CSS}</style></head><body><main class="sum">${body}<div class="sum-foot">${logoData ? `<img src="${logoData}" alt="">` : ''}<span>נוצר עם <a href="${link}">Roshaket</a> ✈️ – כל הטיול באפליקציה אחת</span></div></main></body></html>`;
   const name = `roshaket-${S.trip.dest === 'custom' ? 'trip' : S.trip.dest}-summary.html`;
   const file = new File([html], name, { type: 'text/html' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: `הטיול ל${city}` }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -1042,30 +1048,61 @@ function summaryText() {
   return L.join('\n');
 }
 const SUM_CSS = `
-.sum-cover{border-radius:26px;overflow:hidden;background:#13284d center/cover no-repeat;min-height:320px;position:relative;display:flex;align-items:flex-end;color:#fff;margin-bottom:12px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
-.sum-cover:before{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(8,14,30,.88),rgba(8,14,30,.2) 62%,rgba(8,14,30,.05))}
-.sum-cover-in{position:relative;padding:22px 20px;width:100%}
-.sum-cover .flag{font-size:34px}.sum-cover small{font-size:15px;opacity:.9}
-.sum-cover h2{font-size:42px;font-weight:900;line-height:1.05;margin:2px 0 6px;color:#fff}
-.sum-cover .sub{font-size:14px;opacity:.92;margin-top:2px}
-.sum-stars{color:#FFC14D;font-size:24px;letter-spacing:3px;margin-top:8px}.sum-stars span{color:rgba(255,255,255,.3)}
-.sum-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-.sum-stats div{background:var(--card);border-radius:16px;padding:12px 4px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-.sum-stats b{display:block;font-size:19px;font-weight:800;color:var(--accent);direction:ltr}.sum-stats span{font-size:12px;color:var(--muted)}
-.sum-best{padding:0!important;overflow:hidden}.sum-best img{width:100%;height:210px;object-fit:cover;display:block}.sum-best .in{padding:14px 16px}
-.sum-best small{color:var(--accent);font-weight:800}.sum-best h3{font-size:20px;margin:2px 0 4px}
-.sum-quote{font-size:17px;line-height:1.5;font-weight:600;border-inline-start:4px solid var(--accent);padding-inline-start:12px;margin:8px 0 4px}
-.sum-place{display:flex;gap:12px;align-items:flex-start}.sum-place .main{width:84px;height:84px;border-radius:14px;object-fit:cover;flex:none}
-.sum-place .main.ic{display:grid;place-items:center;font-size:34px;background:var(--line)}.sum-place b{font-size:16px}.sum-place p{margin:4px 0 0;font-size:14px;line-height:1.45}
-.sum-collage{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:18px;overflow:hidden;margin-bottom:12px}
-.sum-collage figure{margin:0;position:relative;aspect-ratio:1;cursor:pointer}.sum-collage figure:first-child{grid-column:span 2;grid-row:span 2}
+.sum-cover{border-radius:28px;overflow:hidden;background:#13284d center/cover no-repeat;min-height:400px;position:relative;display:flex;align-items:flex-end;color:#fff;margin-bottom:12px;box-shadow:0 14px 34px rgba(0,0,0,.22)}
+.sum-cover:before{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(8,14,30,.92) 0%,rgba(8,14,30,.35) 55%,rgba(8,14,30,.1) 100%)}
+.sum-badge{position:absolute;top:14px;inset-inline-start:14px;z-index:1;background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font-size:12px;font-weight:800;padding:6px 12px;border-radius:999px}
+.sum-cover-in{position:relative;padding:22px 20px 20px;width:100%}
+.sum-kicker{font-size:16px;font-weight:700;opacity:.92}
+.sum-cover h2{font-size:48px;font-weight:900;line-height:1;margin:4px 0 8px;color:#fff;letter-spacing:-1px}
+.sum-cover .sub{font-size:14px;opacity:.9}
+.sum-people{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.sum-people span{background:rgba(255,255,255,.2);padding:4px 11px;border-radius:99px;font-size:13px;font-weight:700}
+.sum-stars{color:#FFC14D;font-size:26px;letter-spacing:3px;margin-top:10px}.sum-stars span{color:rgba(255,255,255,.28)}
+.sum-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.sum-stats div{background:var(--card);border-radius:18px;padding:12px 4px 10px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.sum-stats i{font-style:normal;font-size:18px;display:block;margin-bottom:2px}
+.sum-stats b{display:block;font-size:19px;font-weight:900;color:var(--ink);direction:ltr}.sum-stats span{font-size:12px;color:var(--muted)}
+.sum-sec{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:900;margin:24px 2px 10px;color:var(--ink)}
+.sum-sec span{width:34px;height:34px;border-radius:11px;background:var(--card);display:grid;place-items:center;font-size:18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.sum-review{background:var(--card);border-radius:22px;padding:18px 20px 16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.05);border-top:4px solid var(--accent)}
+.sum-review .q{font-size:70px;line-height:.7;height:30px;color:var(--accent);font-family:Georgia,serif;font-weight:900}
+.sum-review p{font-size:19px;font-weight:700;line-height:1.5;margin:4px 0 8px}.sum-review small{color:var(--muted);font-weight:700}
+.sum-hl{display:grid;gap:8px;margin-bottom:12px}
+.sum-hl>div{background:var(--card);border-radius:18px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.sum-hl i{font-style:normal;font-size:28px;grid-row:span 2}.sum-hl small{color:var(--muted);font-size:12px;font-weight:700}.sum-hl b{font-size:15px;line-height:1.4}
+.sum-best{border-radius:24px;overflow:hidden;margin:14px 0 12px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.sum-best .ph{height:250px;background:#223 center/cover;position:relative;display:flex;align-items:flex-end}
+.sum-best .ph:after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.75),transparent 60%)}
+.sum-best .cap{position:relative;z-index:1;padding:14px 16px;color:#fff}.sum-best .cap h3,.sum-best .nophoto h3{font-size:23px;margin:2px 0 4px;font-weight:900}
+.sum-best small{font-weight:900;color:#FFC14D;font-size:13px}.sum-best .nophoto small{color:var(--accent)}
+.sum-best .in{padding:12px 16px 16px}
+.sum-quote{font-size:16px;line-height:1.55;font-weight:600;border-inline-start:4px solid var(--accent);padding-inline-start:12px}
+.sum-place{display:flex;gap:12px;align-items:flex-start}.sum-place .pic{position:relative;flex:none}
+.sum-place .main{width:88px;height:88px;border-radius:16px;object-fit:cover;display:block}
+.sum-place .main.ic{display:grid;place-items:center;font-size:34px;background:var(--line)}
+.sum-place .medal{position:absolute;top:-8px;inset-inline-start:-8px;font-style:normal;font-size:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.sum-place .txt{flex:1;min-width:0}.sum-place b{font-size:16px;line-height:1.3;display:block;margin-bottom:2px}.sum-place p{margin:6px 0 0;font-size:14px;line-height:1.5}
+.sum-collage{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:22px;overflow:hidden;margin-bottom:12px}
+.sum-collage figure{margin:0;position:relative;aspect-ratio:1;cursor:pointer;overflow:hidden}.sum-collage figure:first-child{grid-column:span 2;grid-row:span 2}
+.sum-collage.c1{grid-template-columns:1fr}.sum-collage.c2{grid-template-columns:1fr 1fr}
+.sum-collage.c1 figure:first-child,.sum-collage.c2 figure:first-child{grid-column:auto;grid-row:auto}.sum-collage.c1 figure{aspect-ratio:4/3}
 .sum-collage img{width:100%;height:100%;object-fit:cover;display:block}
-.sum-collage figcaption{position:absolute;inset:auto 0 0 0;padding:18px 8px 6px;font-size:12px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65))}
-.sum-day{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.45}.sum-day:last-child{border:0}.sum-day b{flex:none;width:48px;color:var(--accent)}
-.sum-foot{text-align:center;color:var(--muted);font-size:13px;margin:20px 0 8px}.sum-foot a{color:var(--accent);font-weight:800}
+.sum-collage figcaption{position:absolute;inset:auto 0 0 0;padding:22px 10px 8px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.sum-tl{position:relative;padding-inline-start:22px}
+.sum-tl:before{content:'';position:absolute;inset-inline-start:6px;top:8px;bottom:8px;width:2px;background:var(--line);border-radius:2px}
+.sum-tl-d{position:relative;padding-bottom:14px;font-size:14px;line-height:1.5}.sum-tl-d:last-child{padding-bottom:0}
+.sum-tl-d:before{content:'';position:absolute;inset-inline-start:-21px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--card)}
+.sum-tl-d b{display:block;font-size:13px;color:var(--accent);margin-bottom:1px}
+.sum-money .tot{text-align:center;padding:4px 0 12px}.sum-money .tot span{display:block;color:var(--muted);font-size:13px;font-weight:700}
+.sum-money .tot b{display:block;font-size:34px;font-weight:900;direction:ltr}.sum-money .tot small{color:var(--muted);font-size:13px}
+.sum-money .who{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
+.sum-bar{height:9px;border-radius:9px;background:var(--line);overflow:hidden;margin:4px 0 10px}.sum-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(270deg,#2BB3A8,#ff7a59)}
+.sum-money .tops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.sum-money .tops span{background:var(--line);padding:5px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.sum-foot{text-align:center;color:var(--muted);font-size:13px;margin:24px 0 8px;display:flex;align-items:center;justify-content:center;gap:8px}
+.sum-foot img{width:30px;height:30px;border-radius:9px}.sum-foot a,.sum-foot b{color:var(--accent);font-weight:900}
 .stars{display:inline-flex;gap:2px;direction:rtl}.stars i,.stars button{font-style:normal;color:#d5d8de;font-size:16px;padding:0;background:none;border:0;line-height:1}
 .stars .on{color:#f5b301}.stars.big button{font-size:40px;padding:0 4px;cursor:pointer}
-.place-strip{display:flex;gap:4px;margin-top:8px;overflow-x:auto}.place-strip img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}`;
+.place-strip{display:flex;gap:4px;margin-top:8px;overflow-x:auto}.place-strip img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}
+`;
 const SUM_FILE_CSS = `:root{--card:#fff;--ink:#1c2330;--muted:#6b7280;--line:#eceae6;--accent:#ff7a59}
 @media (prefers-color-scheme:dark){:root{--card:#1a1e26;--ink:#eef1f6;--muted:#98a2b3;--line:#2a303b}body{background:#0f1217!important}}
 *{box-sizing:border-box}body{margin:0;background:#f6f3ef;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
