@@ -3,7 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -372,6 +372,8 @@ function obValid() {
     default: return true;
   }
 }
+const obDateHint = (d) => d.from && d.to && d.to < d.from ? '<p class="muted" style="color:#c62828">יום החזרה צריך להיות אחרי ההמראה</p>'
+  : d.from && d.to ? `<p class="muted" style="margin-top:12px">${dayDiff(pd(d.from), pd(d.to)) + 1} ימים 🎉</p>` : '';
 function renderOnboarding() {
   const d = OB.data, st = OB.step, total = 5;
   const steps = Array.from({ length: total }, (_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('');
@@ -391,8 +393,7 @@ function renderOnboarding() {
     body = `<h1>מתי טסים? 📅</h1><p class="lead">לפי התאריכים אבנה לך לו"ז יומי</p>
       <label>יום ההמראה</label><input type="date" data-ob="from" value="${esc(d.from)}">
       <label>יום החזרה</label><input type="date" data-ob="to" value="${esc(d.to)}" min="${esc(d.from)}">
-      ${d.from && d.to && d.to < d.from ? '<p class="muted" style="color:#c62828">יום החזרה צריך להיות אחרי ההמראה</p>' : ''}
-      ${d.from && d.to && d.to >= d.from ? `<p class="muted" style="margin-top:12px">${dayDiff(pd(d.from), pd(d.to)) + 1} ימים 🎉</p>` : ''}`;
+      <div id="ob-date-hint">${obDateHint(d)}</div>`;
   } else if (st === 3) {
     body = `<h1>כמה אתם? 👥</h1><p class="lead">זה עוזר לי להתאים את ההמלצות</p>
       <div class="stepper"><button data-act="ob-people" data-d="1">+</button><b>${d.people}</b><button data-act="ob-people" data-d="-1">−</button></div>
@@ -547,7 +548,8 @@ function viewDocs() {
     <div class="card">
       ${fld('outNum', '🛫 מספר טיסה הלוך', 'LY2365')}${fld('outTime', 'מועד ההמראה', '', 'datetime-local')}
       ${fld('retNum', '🛬 מספר טיסה חזור', 'LY2366')}${fld('retTime', 'מועד ההמראה', '', 'datetime-local')}
-      ${fld('pnr', 'קוד הזמנה (PNR)', 'ABC123')}
+      ${fld('pnr', '🔖 מספר הזמנה (Booking number / PNR)', 'למשל: X7K2QP')}
+      <p class="muted" style="font-size:12px;margin:4px 0 0">קוד של 6 אותיות ומספרים מאישור ההזמנה של חברת התעופה (נקרא גם "קוד הזמנה" או Booking reference). צריך אותו לצ'ק-אין ולשינויים בטיסה.</p>
       <div class="grid2" style="margin-top:12px"><button class="btn secondary small" style="width:100%" data-act="track">📡 מעקב חי</button><button class="btn secondary small" style="width:100%" data-act="calendar">🔔 תזכורת ביומן</button></div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">"תזכורת ביומן" מוסיפה את הטיסות ליומן של הטלפון עם התראה יום לפני ו-4 שעות לפני.</p>
     </div>
@@ -1328,7 +1330,9 @@ document.addEventListener('input', (e) => {
     const path = el.dataset.ob.split('.'); let o = OB.data; while (path.length > 1) o = o[path.shift()]; o[path[0]] = el.value;
     const btn = document.querySelector('[data-act="ob-next"]');
     if (btn) { const ok = obValid(); btn.disabled = !ok; btn.style.opacity = ok ? '' : '.45'; }
-    if (el.type === 'date' || el.tagName === 'SELECT') render();
+    // dates: update only the hint – re-rendering would close the iPhone date picker mid-scroll
+    if (el.type === 'date') { const h = $('#ob-date-hint'), to = document.querySelector('[data-ob="to"]'); if (h) h.innerHTML = obDateHint(OB.data); if (to) to.min = OB.data.from || ''; }
+    else if (el.tagName === 'SELECT') render();
     return;
   }
   if (el.dataset.bind) { const path = el.dataset.bind.split('.'); let o = S; while (path.length > 1) { const k = path.shift(); o[k] = o[k] || {}; o = o[k]; } o[path[0]] = el.value; save(); return; }
