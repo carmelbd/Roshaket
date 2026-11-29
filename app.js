@@ -3,7 +3,7 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -94,7 +94,7 @@ function undoToast(msg, restore) {
 }
 
 // ---------- multiple trips ----------
-const TRIP_KEYS = ['trip', 'itinerary', 'packing', 'flight', 'expenses', 'people', 'notes', 'calc', 'myTips', 'phrasesMine', 'weather'];
+const TRIP_KEYS = ['trip', 'itinerary', 'packing', 'flight', 'expenses', 'people', 'notes', 'calc', 'myTips', 'phrasesMine', 'weather', 'places', 'review'];
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 function tripSnap() { const o = {}; TRIP_KEYS.forEach((k) => (o[k] = clone(S[k]) ?? null)); return o; }
 function clearTripKeys() { const b = blank(); TRIP_KEYS.forEach((k) => { if (k in b) S[k] = b[k]; else delete S[k]; }); }
@@ -279,18 +279,18 @@ async function addFiles(files) {
   }
   render(); toast('נשמר ✓');
 }
-async function addPhotos(files) {
+async function addPhotos(files, extra) {
   toast('שומר תמונות...');
   let n = 0;
   for (const f of files) {
     try {
       const im = await loadImg(f);
-      const ph = { id: uid(), trip: S.curTrip, added: Date.now(), taken: f.lastModified || Date.now(), star: S.ui.gal === 'star', caption: '',
+      const ph = { id: uid(), trip: S.curTrip, added: Date.now(), taken: f.lastModified || Date.now(), star: !extra && S.ui.gal === 'star', caption: '', ...(extra || {}),
         blob: await canvasBlob(toCanvas(im, 1800), 0.85), thumb: toCanvas(im, 320).toDataURL('image/jpeg', 0.7) };
       await dbPut(ph, 'photos'); PHOTOS.push(ph); n++;
     } catch (e) {}
   }
-  render(); toast(n ? `${n} תמונות נשמרו ✓` : 'לא הצלחתי לשמור');
+  render(); if (extra && extra.place && $('#sheet') && $('#pl-review')) placeSheet(extra.place); toast(n ? `${n} תמונות נשמרו ✓` : 'לא הצלחתי לשמור');
 }
 
 // ---------- maps / navigation ----------
@@ -480,6 +480,7 @@ function viewHome() {
     </div>
     ${flightCard()}
     ${dayCard}
+    ${(() => { const ps = places(), nv = ps.filter((p) => p.visited).length; return `<div class="card"><h3>📍 מקומות ששווה לבקר</h3><p class="muted" style="margin:0 0 10px">${nv ? `ביקרתם ב-${nv} מתוך ${ps.length} מקומות` : `${ps.length} מקומות מומלצים ב${esc(d.city)}`} · מדרגים, מצלמים וכותבים איך היה</p><div class="grid2"><button class="btn secondary small" style="width:100%" data-act="places-go">📍 למקומות</button><button class="btn small" style="width:100%" data-act="summary">📖 סיכום הטיול</button></div></div>`; })()}
     <div class="card" data-act="tab" data-tab="pack"><h3>🎒 רשימת ציוד</h3><div class="progress"><i style="width:${S.packing.length ? (packDone / S.packing.length) * 100 : 0}%"></i></div><p class="muted" style="margin:4px 0 0">ארזת ${packDone} מתוך ${S.packing.length} פריטים</p></div>
     ${w}
     <div class="card"><h3>📝 פתקים</h3><textarea data-bind="notes" placeholder="כל מה שרוצים לזכור: המלצות, קודים, מספרי טלפון... הכל נשמר אוטומטית">${esc(S.notes)}</textarea></div>
@@ -490,7 +491,8 @@ function viewPlan() {
   const used = new Set(S.itinerary.flatMap((d) => d.items.map((i) => i.title)));
   const ints = new Set(S.trip.interests);
   const ideas = (dest().attractions || []).filter((a) => !used.has(a[0])).sort((a, b) => (ints.has(b[1]) ? 1 : 0) - (ints.has(a[1]) ? 1 : 0));
-  return `<div class="view">
+  if (S.ui.plan === 'places') return `<div class="view">${planSeg()}${viewPlaces()}</div>`;
+  return `<div class="view">${planSeg()}
     <div class="row" style="margin-bottom:6px"><p class="muted" style="margin:0">אפשר לערוך, למחוק, להזיז ולהוסיף הכל ✍️</p><button class="btn secondary small" style="flex:none" data-act="regen-plan">🔄 בנה מחדש</button></div>
     ${ideas.length ? `<details class="card"><summary style="font-weight:700;cursor:pointer">💡 עוד ${ideas.length} רעיונות שלא נכנסו ללו"ז</summary><div style="margin-top:10px">${ideas.map((a) => `<div class="item"><div class="what"><b>${esc(a[0])}</b><small>${tagLabel(a[1])}${a[3] ? ' · ' + esc(a[3]) : ''}</small></div><button class="btn secondary small" style="flex:none" data-act="idea" data-t="${esc(a[0])}" data-n="${esc(a[3])}">+ הוסף</button></div>`).join('')}</div></details>` : ''}
     ${S.itinerary.map((day, di) => `<div class="day"><div class="day-head"><h3>יום ${di + 1}</h3><span class="muted">${fmtDay(day.date)}</span></div>
@@ -709,7 +711,7 @@ function viewGuide() {
 }
 
 const VIEWS = { home: ['בית', '🏠', viewHome], plan: ['לו"ז', '🗓️', viewPlan], pack: ['ציוד', '🎒', viewPack], docs: ['מסמכים', '🎫', viewDocs], money: ['כסף', '💱', viewMoney], guide: ['מדריך', '🧭', viewGuide] };
-const TITLES = { home: (d) => (S.trip.name ? `היי ${esc(S.trip.name)} 👋` : `הטיול ל${esc(d.city)}`), plan: () => 'הלו"ז שלי', pack: () => 'רשימת ציוד', docs: () => 'מסמכים וכרטיסים', money: () => 'כסף ומטבע', guide: (d) => `מדריך ${esc(d.city)}` };
+const TITLES = { home: (d) => (S.trip.name ? `היי ${esc(S.trip.name)} 👋` : `הטיול ל${esc(d.city)}`), plan: () => (S.ui.plan === 'places' ? 'מקומות ששווה לבקר' : 'הלו"ז שלי'), summary: () => 'סיכום הטיול 📖', pack: () => 'רשימת ציוד', docs: () => 'מסמכים וכרטיסים', money: () => 'כסף ומטבע', guide: (d) => `מדריך ${esc(d.city)}` };
 
 // faint landmark photo of the chosen destination, behind everything
 function setBackdrop() {
@@ -729,13 +731,13 @@ function render() {
   setBackdrop();
   if (OB) { root.innerHTML = renderOnboarding(); $('#tabbar').classList.add('hidden'); return; }
   if (!S.trip) { startOnboarding(false); return; }
-  const d = dest(), tab = S.ui.tab in VIEWS ? S.ui.tab : 'home';
+  const d = dest(), tab = S.ui.tab in VIEWS || S.ui.tab === 'summary' ? S.ui.tab : 'home';
   const y = tab === render.lastTab ? window.scrollY : 0;
   const nTrips = Object.keys(S.trips || {}).length + 1;
   root.innerHTML = `<header class="topbar">${BRAND}<span class="grow"></span><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button><button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button></header>
-    <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${VIEWS[tab][2]()}`;
+    <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${tab === 'summary' ? viewSummary() : VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
-  tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="ti">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
+  tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab || (tab === 'summary' && k === 'plan') ? 'active' : ''}" data-act="tab" data-tab="${k}"><span class="ti">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
   window.scrollTo(0, y); render.lastTab = tab;
 }
 
@@ -842,6 +844,188 @@ async function importBackup(file) {
     closeSheet(); render(); toast('שוחזר בהצלחה ✓');
   } catch (e) { toast('הקובץ לא תקין'); }
 }
+
+// ---------- places worth visiting (rating, review, photos) ----------
+function places() {
+  if (!Array.isArray(S.places)) {
+    const d = dest(), ints = new Set(S.trip.interests || []);
+    S.places = d.custom ? [] : (d.attractions || []).slice().sort((a, b) => (ints.has(b[1]) ? 1 : 0) - (ints.has(a[1]) ? 1 : 0))
+      .map((a) => ({ id: uid(), name: a[0], tag: a[1], note: a[3] || '', sugg: true, visited: false, stars: 0, review: '', at: 0 }));
+  }
+  return S.places;
+}
+const placePhotos = (id) => PHOTOS.filter((p) => p.place === id).sort((a, b) => a.taken - b.taken);
+const tagEmoji = (k) => { const x = window.INTERESTS.find((i) => i[0] === k); return x ? x[1] : '📍'; };
+const starsHTML = (n, act, id, big) => `<span class="stars ${big ? 'big' : ''}">${[1, 2, 3, 4, 5].map((i) => act ? `<button data-act="${act}" data-id="${id || ''}" data-n="${i}" class="${i <= n ? 'on' : ''}" aria-label="${i} כוכבים">★</button>` : `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const planSeg = () => `<div class="seg"><button class="${S.ui.plan !== 'places' ? 'on' : ''}" data-act="plan-seg" data-k="plan">🗓️ לו"ז</button><button class="${S.ui.plan === 'places' ? 'on' : ''}" data-act="plan-seg" data-k="places">📍 מקומות</button></div>`;
+function placeCard(p) {
+  const ph = placePhotos(p.id);
+  return `<div class="card place ${p.visited ? 'visited' : ''}">
+    <div class="place-top" data-act="place-open" data-id="${p.id}">
+      <div class="place-ic">${ph[0] ? `<img src="${ph[0].thumb}" alt="">` : tagEmoji(p.tag)}</div>
+      <div class="what"><b>${esc(p.name)}</b>${p.visited ? `<small>${p.stars ? starsHTML(p.stars) : 'ביקרנו ✓ · עוד לא דירגתם'}</small>` : `<small>${esc(p.note || tagLabel(p.tag))}</small>`}${p.visited && p.review ? `<q>${esc(p.review)}</q>` : ''}</div>
+    </div>
+    ${ph.length > 1 ? `<div class="place-strip">${ph.slice(1, 8).map((x) => `<img src="${x.thumb}" alt="" data-act="photo-open" data-id="${x.id}">`).join('')}</div>` : ''}
+    <div class="place-acts">
+      ${p.visited ? `<button data-act="place-open" data-id="${p.id}">✍️ ${p.stars ? 'הביקורת שלי' : 'לדרג'}</button>` : `<button class="go" data-act="place-visit" data-id="${p.id}">✓ ביקרנו</button>`}
+      <label>📷 תמונות<input type="file" accept="image/*" multiple hidden data-place-photos="${p.id}"></label>
+      <button data-act="place-nav" data-id="${p.id}">📍 ניווט</button>
+    </div></div>`;
+}
+function viewPlaces() {
+  const ps = places(), f = S.ui.plf || 'all', nv = ps.filter((p) => p.visited).length;
+  const list = ps.filter((p) => f === 'all' || (f === 'done' ? p.visited : !p.visited));
+  return `<div class="card summary-cta" data-act="summary"><div><b>📖 סיכום הטיול</b><small>המקומות, הביקורות, הרגעים מהגלריה והכסף – בעמוד אחד יפה לשיתוף</small></div><span>←</span></div>
+    <div class="seg"><button class="${f === 'all' ? 'on' : ''}" data-act="plf" data-k="all">הכל (${ps.length})</button><button class="${f === 'want' ? 'on' : ''}" data-act="plf" data-k="want">💭 רוצים</button><button class="${f === 'done' ? 'on' : ''}" data-act="plf" data-k="done">✓ ביקרנו (${nv})</button></div>
+    <div class="card"><div class="add-line" style="margin:0"><input id="pl-new" placeholder="להוסיף מקום משלכם..." enterkeyhint="done" data-enter="place-add"><button class="btn small" style="flex:none" data-act="place-add">+</button></div></div>
+    ${list.map(placeCard).join('') || `<div class="card" style="text-align:center"><div style="font-size:40px">📍</div><b>${f === 'done' ? 'עוד לא סימנתם מקומות שביקרתם' : 'אין כאן מקומות'}</b><p class="muted">${f === 'done' ? 'לוחצים "✓ ביקרנו" ליד מקום, נותנים כוכבים וכותבים איך היה' : 'מוסיפים מקום למעלה ✍️'}</p></div>`}`;
+}
+function placeSheet(id) {
+  const p = places().find((x) => x.id === id); if (!p) return;
+  const ph = placePhotos(id);
+  sheet(`<h2>${tagEmoji(p.tag)} ${esc(p.name)}</h2>
+    <label class="tog" style="margin:4px 0 12px"><input type="checkbox" id="pl-visited" ${p.visited ? 'checked' : ''}> ✓ ביקרנו כאן</label>
+    <label>איך היה?</label><div style="text-align:center;margin:4px 0 6px">${starsHTML(p.stars, 'place-star', id, true)}</div>
+    <label>הביקורת שלנו</label><textarea id="pl-review" placeholder="מה היה מיוחד? שווה את הזמן? טיפ למי שמגיע?">${esc(p.review)}</textarea>
+    <label>📸 תמונות מהמקום</label>
+    ${ph.length ? `<div class="gal-grid" style="margin-bottom:8px">${ph.map((x) => `<button class="gal" data-act="photo-open" data-id="${x.id}"><img src="${x.thumb}" alt=""></button>`).join('')}</div>` : ''}
+    <label class="btn secondary" style="margin:0">➕ הוספת תמונות<input type="file" accept="image/*" multiple hidden data-place-photos="${id}"></label>
+    <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">✏️ שם והערה</summary><label>שם המקום</label><input id="pl-name" value="${esc(p.name)}"><label>הערה / כתובת</label><input id="pl-note" value="${esc(p.note)}"></details>
+    <button class="btn" style="margin-top:16px" data-act="place-save" data-id="${id}">שמירה</button>
+    <div class="grid2" style="margin-top:6px"><button class="btn ghost" data-act="place-nav" data-id="${id}">📍 ניווט</button><button class="btn ghost danger-text" data-act="place-del" data-id="${id}">🗑️ הסרה</button></div>`);
+}
+
+// ---------- trip summary ----------
+const PURL = {};
+const purl = (p) => PURL[p.id] || (PURL[p.id] = URL.createObjectURL(p.blob));
+function summaryData() {
+  const d = dest(), days = tripDays(), ps = places();
+  const visited = ps.filter((p) => p.visited).sort((a, b) => (b.stars - a.stars) || ((a.at || 0) - (b.at || 0)));
+  const moments = PHOTOS.filter((p) => !p.star).sort((a, b) => a.taken - b.taken);
+  const total = S.expenses.reduce((s, e) => { const v = e.amt * ilsPer(e.cur); return s + (isFinite(v) ? v : 0); }, 0);
+  const best = visited.find((p) => p.stars >= 4) || null;
+  const cover = (best && placePhotos(best.id)[0]) || visited.map((p) => placePhotos(p.id)[0]).find(Boolean) || moments.find((p) => p.caption) || moments[0] || null;
+  const k = S.trip.dest, bg = window.LANDMARKS && window.LANDMARKS[k] ? `landmarks/${k}.jpg` : 'img/plane.jpg';
+  const dayRows = days.map((date, di) => {
+    const it = (S.itinerary[di] ? S.itinerary[di].items : []).filter((i) => i.done).map((i) => i.title);
+    const pl = visited.filter((p) => p.at && iso(new Date(p.at)) === date).map((p) => p.name);
+    const nph = moments.filter((p) => iso(new Date(p.taken)) === date).length;
+    return { di, date, things: [...new Set([...pl, ...it])], nph };
+  }).filter((r) => r.things.length || r.nph);
+  return { d, days, visited, moments, total, best, cover, bg, dayRows };
+}
+// one markup for the in-app page and the shared file; img(photo, px) gives the picture url
+function summaryBody(x, img, file) {
+  const d = x.d, r = S.review || {}, names = people().map((p) => p.name), days = x.days;
+  const coverUrl = x.cover ? img(x.cover, 1200) : x.bg;
+  const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  let h = `<div class="sum-cover" style="background-image:url('${coverUrl}')"><div class="sum-cover-in">
+      <div class="flag">${d.flag}</div><small>הטיול ${names.length > 1 ? 'שלנו' : 'שלי'} ל</small><h2>${esc(d.city)}</h2>
+      <div class="sub">${fmtD(days[0])}–${fmtD(days[days.length - 1])} · ${days.length} ימים${d.country ? ' · ' + esc(d.country) : ''}</div>
+      ${names.length > 1 ? `<div class="sub">👥 ${names.map(esc).join(' · ')}</div>` : ''}
+      ${r.stars ? `<div class="sum-stars">${'★'.repeat(r.stars)}<span>${'★'.repeat(5 - r.stars)}</span></div>` : ''}</div></div>
+    <div class="sum-stats">${tile(days.length, 'ימים')}${tile(x.visited.length, 'מקומות')}${tile(x.moments.length, 'רגעים')}${tile(x.total ? '₪' + fmtN(x.total, 0) : '–', 'הוצאות')}</div>`;
+  if (file) {
+    if (r.text || r.best || r.tip) h += `<div class="card">${r.text ? `<div class="sum-quote">"${esc(r.text)}"</div>` : ''}${r.best ? `<p><b>🏆 הרגע הכי טוב:</b> ${esc(r.best)}</p>` : ''}${r.tip ? `<p><b>💡 טיפ למי שטס אחרינו:</b> ${esc(r.tip)}</p>` : ''}</div>`;
+  } else {
+    h += `<div class="card"><h3>✍️ איך היה?</h3><div style="text-align:center;margin-bottom:8px">${starsHTML(r.stars || 0, 'trip-star', '', true)}</div>
+      <textarea data-bind="review.text" placeholder="במשפט או שניים – איך היה הטיול?">${esc(r.text)}</textarea>
+      <label>🏆 הרגע הכי טוב</label><input data-bind="review.best" value="${esc(r.best)}" placeholder="למשל: השקיעה על הדנובה">
+      <label>💡 טיפ למי שטס אחרינו</label><input data-bind="review.tip" value="${esc(r.tip)}" placeholder="למשל: להזמין את הפרלמנט מראש"></div>`;
+  }
+  if (x.best) {
+    const bp = placePhotos(x.best.id)[0];
+    h += `<div class="card sum-best">${bp ? `<img src="${img(bp, 1000)}" alt="">` : ''}<div class="in"><small>🏆 המקום הכי שווה</small><h3>${esc(x.best.name)}</h3>${starsHTML(x.best.stars)}${x.best.review ? `<div class="sum-quote">"${esc(x.best.review)}"</div>` : ''}</div></div>`;
+  }
+  if (x.visited.length) {
+    h += `<div class="section-title">📍 איפה היינו</div>` + x.visited.map((p) => {
+      const ph = placePhotos(p.id);
+      return `<div class="card sum-place">${ph[0] ? `<img class="main" src="${img(ph[0], 400)}" alt="">` : `<div class="main ic">${tagEmoji(p.tag)}</div>`}<div><b>${esc(p.name)}</b><div>${p.stars ? starsHTML(p.stars) : ''}</div>${p.review ? `<p>${esc(p.review)}</p>` : ''}${ph.length > 1 ? `<div class="place-strip">${ph.slice(1, 5).map((q) => `<img src="${img(q, 300)}" alt="">`).join('')}</div>` : ''}</div></div>`;
+    }).join('');
+  } else if (!file) h += `<div class="card" style="text-align:center"><b>📍 עוד אין מקומות בסיכום</b><p class="muted" style="margin:6px 0 10px">מסמנים "✓ ביקרנו", נותנים כוכבים ומוסיפים תמונות</p><button class="btn secondary small" data-act="places-go">למקומות ←</button></div>`;
+  if (x.moments.length) {
+    h += `<div class="section-title">📸 רגעים מהטיול</div><div class="sum-collage">${x.moments.slice(0, 9).map((p, i) => `<figure${file ? '' : ` data-act="photo-open" data-id="${p.id}"`}><img src="${img(p, i ? 400 : 900)}" alt="">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}</figure>`).join('')}</div>`;
+  }
+  if (x.dayRows.length) {
+    h += `<div class="section-title">🗓️ יום אחרי יום</div><div class="card">${x.dayRows.map((rw) => `<div class="sum-day"><b>יום ${rw.di + 1}</b><div>${rw.things.map(esc).join(' · ')}${rw.nph ? `${rw.things.length ? ' · ' : ''}<span class="muted">📸 ${rw.nph}</span>` : ''}</div></div>`).join('')}</div>`;
+  }
+  if (S.expenses.length) {
+    const b = balances(), top = S.expenses.slice().sort((a, c) => c.amt * ilsPer(c.cur) - a.amt * ilsPer(a.cur)).slice(0, 3);
+    h += `<div class="section-title">💸 הכסף</div><div class="card"><div class="row"><span>סה"כ הוצאות</span><b style="font-size:20px">₪${fmtN(x.total, 0)}</b></div>
+      ${b.bal.length > 1 ? b.bal.map((p) => `<div class="row muted" style="font-size:14px"><span>${esc(p.name)} שילם/ה</span><span>₪${fmtN(p.paid, 0)}</span></div>`).join('') : `<div class="row muted" style="font-size:14px"><span>ממוצע ליום</span><span>₪${fmtN(x.total / days.length, 0)}</span></div>`}
+      <div class="muted" style="font-size:13px;margin-top:8px">הכי יקר: ${top.map((e) => `${esc(e.desc || 'הוצאה')} (₪${fmtN(e.amt * ilsPer(e.cur), 0)})`).join(' · ')}</div></div>`;
+  }
+  return h;
+}
+function viewSummary() {
+  S.review = S.review || { stars: 0, text: '', best: '', tip: '' };
+  const x = summaryData();
+  return `<div class="view sum">${summaryBody(x, (p) => purl(p), false)}
+    <div class="grid2" style="margin-top:6px"><button class="btn" data-act="sum-share">⬆️ שיתוף הסיכום</button><button class="btn secondary" data-act="sum-text">💬 כטקסט</button></div>
+    <p class="muted" style="font-size:12px;text-align:center;margin-top:8px">הסיכום נשלח כקובץ שנפתח בכל טלפון – עם כל התמונות</p>
+    <div class="sum-foot">נוצר עם <b>Roshaket</b> ✈️</div></div>`;
+}
+async function shrinkData(p, max) { try { const im = await loadImg(p.blob); const c = toCanvas(im, max); URL.revokeObjectURL(im.src); return c.toDataURL('image/jpeg', 0.82); } catch (e) { return p.thumb; } }
+async function shareSummary() {
+  saveNow(); toast('מכין את הסיכום...');
+  const x = summaryData(), cache = {}, jobs = [];
+  // first pass collects the pictures the page needs, second pass builds it with embedded pictures
+  summaryBody(x, (p, w) => { const k = p.id + ':' + w; if (!(k in cache)) { cache[k] = ''; jobs.push([k, p, w]); } return ''; }, true);
+  for (const [k, p, w] of jobs) cache[k] = await shrinkData(p, w);
+  let bgData = '';
+  if (!x.cover) { try { const b = await (await fetch(x.bg)).blob(); bgData = await blobToData(b); } catch (e) {} }
+  let body = summaryBody(x, (p, w) => cache[p.id + ':' + w], true);
+  if (bgData) body = body.replace(`url('${x.bg}')`, `url('${bgData}')`);
+  const city = x.d.city, link = location.origin + location.pathname;
+  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>הטיול ל${esc(city)} · Roshaket</title><style>${SUM_FILE_CSS}${SUM_CSS}</style></head><body><main class="sum">${body}<div class="sum-foot">נוצר עם <a href="${link}">Roshaket</a> ✈️ – כל הטיול באפליקציה אחת</div></main></body></html>`;
+  const name = `roshaket-${S.trip.dest === 'custom' ? 'trip' : S.trip.dest}-summary.html`;
+  const file = new File([html], name, { type: 'text/html' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: `הטיול ל${city}` }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('הסיכום נשמר ✓');
+}
+function summaryText() {
+  const x = summaryData(), r = S.review || {}, d = x.d;
+  const L = [`✈️ ${people().length > 1 ? 'הטיול שלנו' : 'הטיול שלי'} ל${d.city} ${d.flag}`, `${fmtD(x.days[0])}–${fmtD(x.days[x.days.length - 1])} · ${x.days.length} ימים`];
+  if (r.stars) L.push('⭐'.repeat(r.stars));
+  if (r.text) L.push('', `"${r.text}"`);
+  if (x.visited.length) { L.push('', '📍 איפה היינו:'); x.visited.forEach((p) => L.push(`• ${p.name}${p.stars ? ' ' + '⭐'.repeat(p.stars) : ''}${p.review ? ' – ' + p.review : ''}`)); }
+  if (r.best) L.push('', `🏆 הרגע הכי טוב: ${r.best}`);
+  if (r.tip) L.push(`💡 טיפ: ${r.tip}`);
+  L.push('', `נוצר עם Roshaket ✈️ ${location.origin + location.pathname}`);
+  return L.join('\n');
+}
+const SUM_CSS = `
+.sum-cover{border-radius:26px;overflow:hidden;background:#13284d center/cover no-repeat;min-height:320px;position:relative;display:flex;align-items:flex-end;color:#fff;margin-bottom:12px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.sum-cover:before{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(8,14,30,.88),rgba(8,14,30,.2) 62%,rgba(8,14,30,.05))}
+.sum-cover-in{position:relative;padding:22px 20px;width:100%}
+.sum-cover .flag{font-size:34px}.sum-cover small{font-size:15px;opacity:.9}
+.sum-cover h2{font-size:42px;font-weight:900;line-height:1.05;margin:2px 0 6px;color:#fff}
+.sum-cover .sub{font-size:14px;opacity:.92;margin-top:2px}
+.sum-stars{color:#FFC14D;font-size:24px;letter-spacing:3px;margin-top:8px}.sum-stars span{color:rgba(255,255,255,.3)}
+.sum-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.sum-stats div{background:var(--card);border-radius:16px;padding:12px 4px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.sum-stats b{display:block;font-size:19px;font-weight:800;color:var(--accent);direction:ltr}.sum-stats span{font-size:12px;color:var(--muted)}
+.sum-best{padding:0!important;overflow:hidden}.sum-best img{width:100%;height:210px;object-fit:cover;display:block}.sum-best .in{padding:14px 16px}
+.sum-best small{color:var(--accent);font-weight:800}.sum-best h3{font-size:20px;margin:2px 0 4px}
+.sum-quote{font-size:17px;line-height:1.5;font-weight:600;border-inline-start:4px solid var(--accent);padding-inline-start:12px;margin:8px 0 4px}
+.sum-place{display:flex;gap:12px;align-items:flex-start}.sum-place .main{width:84px;height:84px;border-radius:14px;object-fit:cover;flex:none}
+.sum-place .main.ic{display:grid;place-items:center;font-size:34px;background:var(--line)}.sum-place b{font-size:16px}.sum-place p{margin:4px 0 0;font-size:14px;line-height:1.45}
+.sum-collage{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:18px;overflow:hidden;margin-bottom:12px}
+.sum-collage figure{margin:0;position:relative;aspect-ratio:1;cursor:pointer}.sum-collage figure:first-child{grid-column:span 2;grid-row:span 2}
+.sum-collage img{width:100%;height:100%;object-fit:cover;display:block}
+.sum-collage figcaption{position:absolute;inset:auto 0 0 0;padding:18px 8px 6px;font-size:12px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65))}
+.sum-day{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.45}.sum-day:last-child{border:0}.sum-day b{flex:none;width:48px;color:var(--accent)}
+.sum-foot{text-align:center;color:var(--muted);font-size:13px;margin:20px 0 8px}.sum-foot a{color:var(--accent);font-weight:800}
+.stars{display:inline-flex;gap:2px;direction:ltr}.stars i,.stars button{font-style:normal;color:#d5d8de;font-size:16px;padding:0;background:none;border:0;line-height:1}
+.stars .on{color:#f5b301}.stars.big button{font-size:40px;padding:0 4px;cursor:pointer}
+.place-strip{display:flex;gap:4px;margin-top:8px;overflow-x:auto}.place-strip img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}`;
+const SUM_FILE_CSS = `:root{--card:#fff;--ink:#1c2330;--muted:#6b7280;--line:#eceae6;--accent:#ff7a59}
+@media (prefers-color-scheme:dark){:root{--card:#1a1e26;--ink:#eef1f6;--muted:#98a2b3;--line:#2a303b}body{background:#0f1217!important}}
+*{box-sizing:border-box}body{margin:0;background:#f6f3ef;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px 14px 30px}.card{background:var(--card);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.card h3{margin:0}.card p{margin:8px 0 0}.section-title{font-size:13px;font-weight:700;color:var(--muted);margin:18px 4px 8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0}.muted{color:var(--muted)}`;
 
 // ---------- share the whole trip with a travel buddy (file via WhatsApp / AirDrop, no server) ----------
 const blobToData = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
@@ -959,6 +1143,29 @@ document.addEventListener('click', async (e) => {
     case 'trip-del': deleteTrip(el.dataset.id); break;
     case 'export': exportBackup(); break;
     case 'share-open': closeSheet(); openShare(); break;
+    case 'plan-seg': S.ui.plan = el.dataset.k; S.ui.tab = 'plan'; save(); render(); break;
+    case 'places-go': S.ui.plan = 'places'; S.ui.tab = 'plan'; save(); render(); break;
+    case 'plf': S.ui.plf = el.dataset.k; save(); render(); break;
+    case 'summary': S.ui.tab = 'summary'; save(); render(); break;
+    case 'place-add': { const inp = $('#pl-new'), v = inp && inp.value.trim(); if (!v) { toast('מה שם המקום?'); return; } places().unshift({ id: uid(), name: v, tag: '', note: '', sugg: false, visited: false, stars: 0, review: '', at: 0 }); S.ui.plf = 'all'; save(); render(); toast('נוסף ✓'); break; }
+    case 'place-open': placeSheet(el.dataset.id); break;
+    case 'place-visit': { const p = places().find((x) => x.id === el.dataset.id); p.visited = true; p.at = p.at || Date.now(); save(); render(); placeSheet(p.id); break; }
+    case 'place-star': { const p = places().find((x) => x.id === el.dataset.id); p.stars = +el.dataset.n; p.visited = true; p.at = p.at || Date.now(); save(); const cb = $('#pl-visited'); if (cb) cb.checked = true; el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.n <= p.stars)); break; }
+    case 'place-save': {
+      const p = places().find((x) => x.id === el.dataset.id); if (!p) return;
+      p.review = $('#pl-review').value.trim(); p.visited = $('#pl-visited').checked; if (p.visited) p.at = p.at || Date.now();
+      const nm = $('#pl-name').value.trim(); if (nm) p.name = nm; p.note = $('#pl-note').value.trim();
+      save(); closeSheet(); render(); toast('נשמר ✓'); break;
+    }
+    case 'place-nav': { const p = places().find((x) => x.id === el.dataset.id); if (p) { closeSheet(); navigateTo(p.note && /\d/.test(p.note) ? `${p.name} ${p.note}` : placeQuery(p.name)); } break; }
+    case 'place-del': {
+      const ps = places(), i = ps.findIndex((x) => x.id === el.dataset.id), p = ps[i];
+      if (!await ask({ title: 'להסיר את המקום?', text: `"${p.name}" יוסר מהרשימה${placePhotos(p.id).length ? '. התמונות יישארו בגלריה' : ''}.`, ok: 'הסרה' })) return;
+      ps.splice(i, 1); save(); closeSheet(); render(); undoToast('המקום הוסר', () => { places().splice(i, 0, p); }); break;
+    }
+    case 'trip-star': S.review = S.review || {}; S.review.stars = +el.dataset.n; save(); render(); break;
+    case 'sum-share': shareSummary(); break;
+    case 'sum-text': { const t = summaryText(); if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} } else { try { await navigator.clipboard.writeText(t); toast('הועתק ✓'); } catch (e) { toast('לא הצלחתי להעתיק'); } } break; }
     case 'share-send': shareTrip(); break;
     case 'recv-who': { RECV.who = el.dataset.id || null; document.querySelectorAll('[data-act="recv-who"]').forEach((b) => b.classList.toggle('on', b === el)); const p = RECV.who && RECV.j.trip.people.find((x) => x.id === RECV.who); if (p) $('#rv-name').value = p.name; else if (!el.dataset.id) { $('#rv-name').value = ''; $('#rv-name').focus(); } break; }
     case 'recv-go': { const nm = $('#rv-name').value.trim(); if (!nm) { toast('מה השם שלך?'); $('#rv-name').focus(); return; } applyReceived(nm, RECV.who); break; }
@@ -1149,6 +1356,7 @@ document.addEventListener('change', (e) => {
   if (el.id === 'ph-caption') { const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (ph) { ph.caption = el.value.trim(); dbPut(ph, 'photos'); } }
   if (el.hasAttribute('data-import') && el.files[0]) importBackup(el.files[0]);
   if (el.hasAttribute('data-recv') && el.files[0]) { receiveTrip(el.files[0]); el.value = ''; }
+  if (el.dataset.placePhotos && el.files.length) { const id = el.dataset.placePhotos, p = places().find((x) => x.id === id); if (p && !p.visited) { p.visited = true; p.at = Date.now(); } const rv = $('#pl-review'); if (p && rv) { p.review = rv.value.trim(); const nm = $('#pl-name'), nt = $('#pl-note'); if (nm && nm.value.trim()) p.name = nm.value.trim(); if (nt) p.note = nt.value.trim(); } save(); addPhotos([...el.files], { place: id }); el.value = ''; }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
@@ -1190,6 +1398,7 @@ function migrate() {
 
 // ---------- boot ----------
 (async () => {
+  { const st = document.createElement('style'); st.textContent = SUM_CSS; document.head.appendChild(st); }
   applyTheme();
   migrate(); saveNow();
   await loadDocs();

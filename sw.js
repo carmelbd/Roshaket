@@ -1,5 +1,5 @@
 // Offline support: app files are cached; bump VERSION after every update.
-const VERSION = 'v14';
+const VERSION = 'v15';
 const CACHE = 'trip-pocket-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.json', 'img/plane.jpg', 'img/logo-mark.png', 'img/logo-word.png', 'img/logo-name.png', 'icons/roshaket-180.png?v=2', 'icons/roshaket-192.png?v=2', 'icons/roshaket-512.png?v=2', 'icons/favicon-32.png?v=2'];
 
