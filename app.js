@@ -3,7 +3,22 @@
 'use strict';
 
 const KEY = 'trip-pocket-v1';
-const APP_VERSION = 18;
+let verTaps = 0;
+const APP_VERSION = 19;
+// Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
+const GC = 'roshaket';
+const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+function track(path, ev = true, once = false) {
+  try {
+    if (!GC || localStorage.getItem('rs-notrack')) return;
+    if (!window.__RS_TRACK_TEST && (location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname))) return;
+    if (once) { const k = 'rs-t-' + path; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); }
+    const q = new URLSearchParams({ p: path, t: ev ? path : 'Roshaket', e: ev ? 'true' : 'false', s: [screen.width, screen.height, devicePixelRatio || 1].join(','), rnd: Math.random().toString(36).slice(2) });
+    if (!ev && document.referrer) q.set('r', document.referrer);
+    const url = 'https://' + GC + '.goatcounter.com/count?' + q;
+    if (!(navigator.sendBeacon && navigator.sendBeacon(url))) new Image().src = url;
+  } catch (e) {}
+}
 const D = window.DESTS;
 const CUR = window.CURRENCIES;
 const SPEECH = { budapest: 'hu-HU', prague: 'cs-CZ', athens: 'el-GR', rome: 'it-IT', paris: 'fr-FR', london: 'en-GB', barcelona: 'es-ES', amsterdam: 'nl-NL', bangkok: 'th-TH', newyork: 'en-US', tbilisi: 'ka-GE' };
@@ -425,7 +440,7 @@ async function finishOnboarding() {
   const prev = S.trip;
   S.trip = { name: d.name.trim(), dest: d.dest, custom: d.dest === 'custom' ? d.custom : null, from: d.from, to: d.to, people: d.people, company: d.company, interests: d.interests };
   const changedCore = !prev || prev.dest !== d.dest || prev.from !== d.from || prev.to !== d.to || (prev.interests || []).join() !== d.interests.join() || prev.company !== d.company;
-  if (!editing) { S.itinerary = genItinerary(); S.packing = genPacking(); S.conv.cur = null; }
+  if (!editing) { S.itinerary = genItinerary(); S.packing = genPacking(); S.conv.cur = null; track(OB.newTrip ? 'trip-added' : 'details-filled', true, !OB.newTrip); track('dest-' + d.dest); }
   else if (changedCore) {
     if (await ask({ title: 'לבנות מחדש את הלו"ז ורשימת הציוד?', text: 'לפי הפרטים החדשים. מה שהוספת ידנית יימחק. "ביטול" ישאיר את הקיים.', ok: 'בנה מחדש', icon: '🔄', danger: false })) { S.itinerary = genItinerary(); S.packing = genPacking(); }
     else { const old = Object.fromEntries(S.itinerary.map((x) => [x.date, x])); S.itinerary = tripDays().map((date) => old[date] || { date, items: [] }); }
@@ -799,7 +814,7 @@ function openSettings() {
     <div class="card"><div class="grid2"><button class="btn secondary" data-act="trips">🧳 הטיולים שלי</button><button class="btn secondary" data-act="trip-new">➕ טיול חדש</button></div>
       <button class="btn ghost danger-text" style="margin-top:6px" data-act="trip-del" data-id="${S.curTrip}">🗑️ מחיקת הטיול הזה</button></div>
     <div class="set-logo"><img src="img/logo-mark.png" alt=""><img class="lw" src="img/logo-word.png" alt="Roshaket"></div>
-    <p class="muted" style="text-align:center;font-size:12px">ראש שקט · גרסה ${APP_VERSION} · עובד גם בלי אינטרנט · שום מידע לא נשלח לשרת<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
+    <p class="muted" style="text-align:center;font-size:12px"><span data-act="ver-tap">ראש שקט · גרסה ${APP_VERSION}</span> · עובד גם בלי אינטרנט · הפרטים שלך נשארים במכשיר (נשלחת רק ספירה אנונימית של כניסות)<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
 }
 function editItem(di, ii) {
   const it = S.itinerary[di].items[ii];
@@ -1018,7 +1033,7 @@ function viewSummary() {
 }
 async function shrinkData(p, max) { try { const im = await loadImg(p.blob); const c = toCanvas(im, max); URL.revokeObjectURL(im.src); return c.toDataURL('image/jpeg', 0.82); } catch (e) { return p.thumb; } }
 async function shareSummary() {
-  saveNow(); toast('מכין את הסיכום...');
+  saveNow(); track('summary-shared'); toast('מכין את הסיכום...');
   const x = summaryData(), cache = {}, jobs = [];
   // first pass collects the pictures the page needs, second pass builds it with embedded pictures
   summaryBody(x, (p, w) => { const k = p.id + ':' + w; if (!(k in cache)) { cache[k] = ''; jobs.push([k, p, w]); } return ''; }, true);
@@ -1129,7 +1144,7 @@ function openShare() {
     <button class="btn ghost" data-act="close-sheet">סגירה</button>`);
 }
 async function shareTrip() {
-  saveNow();
+  saveNow(); track('trip-shared');
   const withDocs = !!($('#sh-docs') && $('#sh-docs').checked), withPhotos = !!($('#sh-photos') && $('#sh-photos').checked);
   if (withDocs || withPhotos) toast('מכין את הקובץ...');
   const pack = (arr) => Promise.all(arr.map(async (d) => ({ ...d, blob: undefined, data: await blobToData(d.blob) })));
@@ -1162,6 +1177,7 @@ async function receiveTrip(file) {
     <button class="btn ghost" data-act="close-sheet">ביטול</button>`);
 }
 async function applyReceived(myName, whoId) {
+  track('trip-received');
   const j = RECV.j, t = clone(j.trip);
   const senderId = 'p' + uid().slice(0, 8), map = { me: senderId };
   let ppl = (t.people && t.people.length ? t.people : [{ id: 'me', name: j.from || (t.trip && t.trip.name) || 'חבר/ה' }]).map((p) => ({ ...p }));
@@ -1206,6 +1222,7 @@ document.addEventListener('click', async (e) => {
     case 'ob-dest': OB.data.dest = el.dataset.k; render(); if (el.dataset.k !== 'custom') setTimeout(() => { OB.step = 2; render(); }, 180); break;
     case 'ob-people': OB.data.people = Math.max(1, Math.min(30, OB.data.people + +el.dataset.d)); if (OB.data.people === 1) OB.data.company = 'solo'; else if (OB.data.company === 'solo') OB.data.company = 'couple'; render(); break;
     case 'ob-company': OB.data.company = el.dataset.k; render(); break;
+    case 'ver-tap': if ((verTaps = (verTaps || 0) + 1) >= 5) { verTaps = 0; const off = !localStorage.getItem('rs-notrack'); if (off) localStorage.setItem('rs-notrack', '1'); else localStorage.removeItem('rs-notrack'); toast(off ? 'המכשיר הזה לא נספר בסטטיסטיקה ✅' : 'המכשיר הזה נספר שוב'); } break;
     case 'ob-int': { const s = OB.data.interests, k = el.dataset.k; s.includes(k) ? s.splice(s.indexOf(k), 1) : s.push(k); render(); break; }
     case 'ob-back': OB.step--; render(); break;
     case 'ob-cancel': OB = null; render(); break;
@@ -1489,6 +1506,8 @@ function migrate() {
   applyTheme();
   migrate(); saveNow();
   await loadDocs();
+  { const me = new URLSearchParams(location.search).get('me'); if (me === '1') localStorage.setItem('rs-notrack', '1'); if (me === '0') localStorage.removeItem('rs-notrack'); }
+  track(STANDALONE ? '/app' : '/', false); track('new-device', true, true); if (STANDALONE) track('installed', true, true);
   render();
   if (S.trip) { refreshRates(); refreshWeather(); maybeDYK(); }
   // keep the installed app up to date: check for a new version on every open, and reload once when it arrives
