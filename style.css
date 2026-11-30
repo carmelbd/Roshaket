@@ -439,3 +439,4 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; } }
 .viewer .vbody { overflow: hidden; }
+.fb-link{display:block;margin:6px auto 18px;background:none;border:0;color:var(--muted,#6b7280);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

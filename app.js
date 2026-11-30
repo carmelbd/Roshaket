@@ -7,6 +7,9 @@ let verTaps = 0;
 const APP_VERSION = 19;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
+// Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
+const FEEDBACK_URL = window.__RS_FB_URL || 'https://roshaket-feedback.roshaket.workers.dev/';
+const FEEDBACK_ON = !!FEEDBACK_URL;
 const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 function track(path, ev = true, once = false) {
   try {
@@ -511,6 +514,7 @@ function viewHome() {
     <div class="card" data-act="tab" data-tab="pack"><h3>🎒 רשימת ציוד</h3><div class="progress"><i style="width:${S.packing.length ? (packDone / S.packing.length) * 100 : 0}%"></i></div><p class="muted" style="margin:4px 0 0">ארזת ${packDone} מתוך ${S.packing.length} פריטים</p></div>
     ${w}
     <div class="card"><h3>📝 פתקים</h3><textarea data-bind="notes" placeholder="כל מה שרוצים לזכור: המלצות, קודים, מספרי טלפון... הכל נשמר אוטומטית">${esc(S.notes)}</textarea></div>
+    ${FEEDBACK_ON ? '<button class="fb-link" data-act="feedback">💬 יש לך רעיון? מצאת באג? ספרו לי</button>' : ''}
   </div>`;
 }
 
@@ -777,6 +781,54 @@ function sheet(html) {
   bg.addEventListener('click', (e) => { if (e.target === bg) closeSheet(); });
   document.body.appendChild(bg);
 }
+// ---------- feedback (arrives by email via Web3Forms; queued while offline) ----------
+const FB_KINDS = [['bug', '🐞 באג'], ['idea', '💡 רעיון'], ['other', '💬 אחר']];
+function openFeedback(keep = {}) {
+  const k = S.ui.fbk || 'idea';
+  sheet(`<h2>💬 ספרו לי</h2>
+    <p class="muted" style="margin-top:0">רעיון, באג או סתם מחשבה – ההודעה מגיעה ישר אליי ועוזרת לשפר את האפליקציה 🙏</p>
+    <div class="seg">${FB_KINDS.map(([x, l]) => `<button class="${k === x ? 'on' : ''}" data-act="fb-kind" data-k="${x}" aria-pressed="${k === x}">${l}</button>`).join('')}</div>
+    <label for="fb-msg">${k === 'bug' ? 'מה קרה?' : k === 'idea' ? 'מה הרעיון?' : 'מה רצית לספר?'}</label>
+    <textarea id="fb-msg" rows="5" placeholder="${k === 'bug' ? 'באיזה מסך, מה עשית, ומה ציפית שיקרה?' : k === 'idea' ? 'מה היה עוזר לך בטיול?' : 'כתבו כאן...'}">${esc(keep.m || '')}</textarea>
+    <label for="fb-contact">איך אפשר לחזור אליך? (לא חובה)</label>
+    <input id="fb-contact" value="${esc(keep.c || '')}" placeholder="אינסטגרם / מייל / טלפון">
+    <p class="muted" style="font-size:12px">נשלחים רק מה שכתבת, מספר הגרסה וסוג המכשיר – בלי פרטי הטיול.</p>
+    <button class="btn" data-act="fb-send">📩 שליחה</button>
+    <button class="btn ghost" data-act="close-sheet">סגירה</button>`);
+}
+function devName() {
+  const u = navigator.userAgent, m = (re) => (u.match(re) || [])[1];
+  if (/iPhone|iPad/.test(u)) return (/iPad/.test(u) ? 'iPad' : 'iPhone') + ' · iOS ' + (m(/OS (\d+[_\d]*)/) || '').replace(/_/g, '.');
+  if (/Android/.test(u)) return 'Android ' + (m(/Android ([\d.]+)/) || '') + (m(/; ([^;)]+) Build/) ? ' · ' + m(/; ([^;)]+) Build/) : '');
+  return /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'מחשב';
+}
+const fbQueue = () => { try { return JSON.parse(localStorage.getItem('rs-fb-q') || '[]'); } catch (e) { return []; } };
+let fbBusy = false;
+async function flushFeedback() {
+  if (!FEEDBACK_ON || fbBusy) return false;
+  fbBusy = true; let ok = true;
+  try {
+    for (const it of fbQueue()) {
+      try {
+        // form-encoded body = a "simple" request, no CORS preflight
+        const r = await fetch(FEEDBACK_URL, { method: 'POST', body: new URLSearchParams({ kind: it.kind, msg: it.msg, contact: it.contact || '', dev: it.dev, ver: String(it.ver), app: it.app, at: it.at }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error('send');
+        localStorage.setItem('rs-fb-q', JSON.stringify(fbQueue().filter((x) => x.id !== it.id)));
+      } catch (e) { ok = false; break; }
+    }
+  } finally { fbBusy = false; }
+  return ok;
+}
+async function sendFeedback() {
+  const msg = ($('#fb-msg').value || '').trim(), contact = ($('#fb-contact').value || '').trim();
+  if (msg.length < 3) { toast('כתבו כמה מילים 🙂'); return; }
+  const kind = Object.fromEntries(FB_KINDS)[S.ui.fbk || 'idea'];
+  const q = fbQueue(); q.push({ id: uid(), kind, msg: msg.slice(0, 4000), contact: contact.slice(0, 200), ver: APP_VERSION, app: STANDALONE ? 'מסך הבית' : 'דפדפן', dev: devName(), at: new Date().toLocaleString('he-IL') });
+  localStorage.setItem('rs-fb-q', JSON.stringify(q));
+  closeSheet(); toast('שולח...');
+  toast((await flushFeedback()) ? 'תודה! ההודעה נשלחה 🙏' : 'אין חיבור כרגע – ההודעה תישלח לבד כשיחזור אינטרנט');
+}
 function closeSheet() { const s = $('#sheet'); if (s) s.remove(); }
 
 function openTaxi() {
@@ -813,6 +865,7 @@ function openSettings() {
       <div class="grid2"><button class="btn secondary" data-act="export">שמירת גיבוי</button><label class="btn secondary" style="margin:0">שחזור<input type="file" accept="application/json,.json" hidden data-import></label></div></div>
     <div class="card"><div class="grid2"><button class="btn secondary" data-act="trips">🧳 הטיולים שלי</button><button class="btn secondary" data-act="trip-new">➕ טיול חדש</button></div>
       <button class="btn ghost danger-text" style="margin-top:6px" data-act="trip-del" data-id="${S.curTrip}">🗑️ מחיקת הטיול הזה</button></div>
+    ${FEEDBACK_ON ? `<div class="card"><h3>💬 רעיון? באג? הערה?</h3><p class="muted" style="margin:0 0 10px">ההודעה מגיעה ישר למי שבנה את האפליקציה.</p><button class="btn" data-act="feedback">📩 שליחת הודעה</button></div>` : ''}
     <div class="set-logo"><img src="img/logo-mark.png" alt=""><img class="lw" src="img/logo-word.png" alt="Roshaket"></div>
     <p class="muted" style="text-align:center;font-size:12px"><span data-act="ver-tap">ראש שקט · גרסה ${APP_VERSION}</span> · עובד גם בלי אינטרנט · הפרטים שלך נשארים במכשיר (נשלחת רק ספירה אנונימית של כניסות)<br>תמונות הרקע: Wikimedia Commons · <a href="https://github.com/carmelbd/Roshaket/blob/main/landmarks/CREDITS.md" target="_blank" style="color:inherit">קרדיטים</a></p>`);
 }
@@ -1222,6 +1275,9 @@ document.addEventListener('click', async (e) => {
     case 'ob-dest': OB.data.dest = el.dataset.k; render(); if (el.dataset.k !== 'custom') setTimeout(() => { OB.step = 2; render(); }, 180); break;
     case 'ob-people': OB.data.people = Math.max(1, Math.min(30, OB.data.people + +el.dataset.d)); if (OB.data.people === 1) OB.data.company = 'solo'; else if (OB.data.company === 'solo') OB.data.company = 'couple'; render(); break;
     case 'ob-company': OB.data.company = el.dataset.k; render(); break;
+    case 'feedback': openFeedback(); break;
+    case 'fb-kind': { const keep = { m: $('#fb-msg').value, c: $('#fb-contact').value }; S.ui.fbk = el.dataset.k; save(); openFeedback(keep); break; }
+    case 'fb-send': sendFeedback(); break;
     case 'ver-tap': if ((verTaps = (verTaps || 0) + 1) >= 5) { verTaps = 0; const off = !localStorage.getItem('rs-notrack'); if (off) localStorage.setItem('rs-notrack', '1'); else localStorage.removeItem('rs-notrack'); toast(off ? 'המכשיר הזה לא נספר בסטטיסטיקה ✅' : 'המכשיר הזה נספר שוב'); } break;
     case 'ob-int': { const s = OB.data.interests, k = el.dataset.k; s.includes(k) ? s.splice(s.indexOf(k), 1) : s.push(k); render(); break; }
     case 'ob-back': OB.step--; render(); break;
@@ -1509,6 +1565,7 @@ function migrate() {
   { const me = new URLSearchParams(location.search).get('me'); if (me === '1') localStorage.setItem('rs-notrack', '1'); if (me === '0') localStorage.removeItem('rs-notrack'); }
   track(STANDALONE ? '/app' : '/', false); track('new-device', true, true); if (STANDALONE) track('installed', true, true);
   render();
+  flushFeedback(); window.addEventListener('online', () => flushFeedback());
   if (S.trip) { refreshRates(); refreshWeather(); maybeDYK(); }
   // keep the installed app up to date: check for a new version on every open, and reload once when it arrives
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
