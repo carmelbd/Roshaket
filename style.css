@@ -440,3 +440,42 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; scroll-behavior: auto !important; } }
 .viewer .vbody { overflow: hidden; }
 .fb-link{display:block;margin:6px auto 18px;background:none;border:0;color:var(--muted,#6b7280);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+
+/* currency picker */
+.cur-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1.5px solid var(--line); font: inherit; color: var(--ink); text-align: start; min-width: 0; }
+.cur-btn span { font-size: 20px; flex: none; }
+.cur-btn b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.cur-btn small { color: var(--muted); font-weight: 700; direction: ltr; flex: none; }
+.cur-btn i { font-style: normal; color: var(--muted); flex: none; }
+#cur-q { margin-bottom: 10px; }
+.cur-letters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.cur-letters button { min-width: 34px; height: 34px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-weight: 800; color: var(--ink); }
+.cur-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 6px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: start; color: var(--ink); font: inherit; }
+.cur-row.on { background: var(--accent-soft); border-radius: 12px; }
+.cur-row .cf { font-size: 26px; flex: none; }
+.cur-row .cn { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cur-row .cn small { color: var(--muted); font-size: 13px; }
+.cur-row .cc { flex: none; font-weight: 800; color: var(--muted); direction: ltr; font-size: 13px; }
+#cur-list .section-title { scroll-margin-top: 8px; }
+
+/* connecting flights */
+.conn { border: 1.5px dashed var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0 4px; }
+.conn-add { margin-top: 8px; }
+.leg-sep { height: 1px; background: var(--line); margin: 14px 0 4px; }
+.legs-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; direction: ltr; justify-content: flex-end; }
+.legs-chain span { padding: 4px 10px; border-radius: 999px; background: var(--line); font-weight: 700; font-size: 13px; display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.legs-chain span small { font-size: 10px; font-weight: 600; color: var(--muted); }
+.legs-chain span.on { background: var(--accent-soft); color: var(--accent); }
+.legs-chain i { font-style: normal; color: var(--muted); }
+
+/* getting to the airport */
+.ap-flight { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 4px; font-size: 15px; }
+.ap-flight.warn { background: var(--accent-soft); border-color: transparent; }
+.ap-time { display: flex; flex-direction: column; align-items: center; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-top: 12px; }
+.ap-time small { color: var(--muted); font-weight: 700; }
+.ap-time > b { font-size: 34px; line-height: 1.1; margin: 2px 0 6px; direction: ltr; }
+.ap-time.leave > b { color: var(--accent); }
+.ap-chips { justify-content: center; gap: 6px; margin-top: 6px; }
+.ap-chips .chip { padding: 6px 11px; font-size: 13px; }
+.ap-tip { font-size: 13px; margin: 10px 0 0; }
+.btn.disabled { opacity: .45; pointer-events: none; }

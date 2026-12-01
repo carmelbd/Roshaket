@@ -748,3 +748,27 @@ window.LANDMARKS = {
   "url": "https://commons.wikimedia.org/wiki/File:Tbilisi_IMG_8846_1920.jpg"
  }
 };
+
+// Every country → its currency (ISO codes). Hebrew country/currency names come from the phone itself (Intl.DisplayNames).
+window.COUNTRY_CUR = ('AD:EUR,AE:AED,AF:AFN,AG:XCD,AL:ALL,AM:AMD,AO:AOA,AR:ARS,AT:EUR,AU:AUD,AW:AWG,AZ:AZN,BA:BAM,BB:BBD,BD:BDT,BE:EUR,BF:XOF,BG:BGN,BH:BHD,BI:BIF,BJ:XOF,BM:BMD,BN:BND,BO:BOB,BR:BRL,BS:BSD,BT:BTN,BW:BWP,BY:BYN,BZ:BZD,' +
+  'CA:CAD,CD:CDF,CF:XAF,CG:XAF,CH:CHF,CI:XOF,CL:CLP,CM:XAF,CN:CNY,CO:COP,CR:CRC,CU:CUP,CV:CVE,CW:ANG,CY:EUR,CZ:CZK,DE:EUR,DJ:DJF,DK:DKK,DM:XCD,DO:DOP,DZ:DZD,EC:USD,EE:EUR,EG:EGP,ER:ERN,ES:EUR,ET:ETB,FI:EUR,FJ:FJD,FO:DKK,FR:EUR,' +
+  'GA:XAF,GB:GBP,GD:XCD,GE:GEL,GH:GHS,GI:GIP,GL:DKK,GM:GMD,GN:GNF,GQ:XAF,GR:EUR,GT:GTQ,GY:GYD,HK:HKD,HN:HNL,HR:EUR,HT:HTG,HU:HUF,ID:IDR,IE:EUR,IL:ILS,IN:INR,IQ:IQD,IR:IRR,IS:ISK,IT:EUR,JM:JMD,JO:JOD,JP:JPY,' +
+  'KE:KES,KG:KGS,KH:KHR,KM:KMF,KN:XCD,KR:KRW,KW:KWD,KY:KYD,KZ:KZT,LA:LAK,LB:LBP,LC:XCD,LI:CHF,LK:LKR,LR:LRD,LS:LSL,LT:EUR,LU:EUR,LV:EUR,LY:LYD,MA:MAD,MC:EUR,MD:MDL,ME:EUR,MG:MGA,MK:MKD,ML:XOF,MM:MMK,MN:MNT,MO:MOP,MR:MRU,MT:EUR,MU:MUR,MV:MVR,MW:MWK,MX:MXN,MY:MYR,MZ:MZN,' +
+  'NA:NAD,NE:XOF,NG:NGN,NI:NIO,NL:EUR,NO:NOK,NP:NPR,NZ:NZD,OM:OMR,PA:PAB,PE:PEN,PF:XPF,PG:PGK,PH:PHP,PK:PKR,PL:PLN,PR:USD,PT:EUR,PY:PYG,QA:QAR,RO:RON,RS:RSD,RU:RUB,RW:RWF,SA:SAR,SB:SBD,SC:SCR,SD:SDG,SE:SEK,SG:SGD,SI:EUR,SK:EUR,SL:SLE,SM:EUR,SN:XOF,SO:SOS,SR:SRD,SS:SSP,ST:STN,SV:USD,SY:SYP,SZ:SZL,' +
+  'TD:XAF,TG:XOF,TH:THB,TJ:TJS,TL:USD,TM:TMT,TN:TND,TO:TOP,TR:TRY,TT:TTD,TW:TWD,TZ:TZS,UA:UAH,UG:UGX,US:USD,UY:UYU,UZ:UZS,VA:EUR,VC:XCD,VE:VES,VN:VND,VU:VUV,WS:WST,XK:EUR,YE:YER,ZA:ZAR,ZM:ZMW,ZW:ZWG')
+  .split(',').map((x) => x.split(':'));
+
+// Main airport of each destination (English name works in every maps app and for taxi drivers)
+window.AIRPORTS = {
+  budapest: ['BUD', 'Budapest Ferenc Liszt International Airport'], prague: ['PRG', 'Václav Havel Airport Prague'],
+  athens: ['ATH', 'Athens International Airport Eleftherios Venizelos'], rome: ['FCO', 'Rome Fiumicino Airport'],
+  paris: ['CDG', 'Paris Charles de Gaulle Airport'], london: ['LHR', 'London Heathrow Airport'],
+  barcelona: ['BCN', 'Barcelona El Prat Airport'], amsterdam: ['AMS', 'Amsterdam Airport Schiphol'],
+  bangkok: ['BKK', 'Suvarnabhumi Airport'], newyork: ['JFK', 'John F. Kennedy International Airport'],
+  tbilisi: ['TBS', 'Tbilisi International Airport'],
+};
+window.TLV = { name: 'נמל התעופה בן גוריון', en: 'Ben Gurion Airport Terminal 3', lat: 32.0004, lon: 34.8706, rail: 8600 };
+
+// Israel Railways stations: [id, name, lat, lon] (ids match rail.co.il)
+window.RAIL_STATIONS = '300|פאתי מודיעין|31.8935|34.9607;400|מודיעין - מרכז|31.9011|35.0056;680|ירושלים - יצחק נבון|31.7882|35.2024;700|קריית חיים|32.8249|35.0643;1220|מרכזית המפרץ|32.7938|35.0372;1240|יוקנעם - כפר יהושע|32.6825|35.1238;1250|מגדל העמק - כפר ברוך|32.6471|35.2079;1260|עפולה|32.6217|35.2950;1280|בית שאן|32.5147|35.4881;1300|חוצות המפרץ|32.8067|35.0565;1400|קריית מוצקין|32.8331|35.0700;1500|עכו|32.9282|35.0830;1600|נהריה|33.0051|35.0987;1820|אחיהוד|32.9116|35.1741;1840|כרמיאל|32.9241|35.2977;2100|חיפה - מרכז השמונה|32.8223|34.9973;2200|חיפה - בת גלים|32.8305|34.9819;2300|חיפה - חוף הכרמל|32.7935|34.9575;2500|עתלית|32.6929|34.9402;2800|בנימינה|32.5144|34.9498;2820|קיסריה - פרדס חנה|32.4853|34.9542;2940|רעננה - מערב|32.1802|34.8507;2960|רעננה - דרום|32.1726|34.8863;3100|חדרה - מערב|32.4382|34.8993;3300|נתניה|32.2791|34.8523;3310|נתניה - ספיר|32.2788|34.8652;3400|בית יהושע|32.2625|34.8600;3500|הרצליה|32.1640|34.8174;3600|תל אביב - האוניברסיטה|32.1036|34.8045;3700|תל אביב - סבידור מרכז|32.0837|34.7969;4100|בני ברק|32.1028|34.8302;4170|פתח תקווה - קריית אריה|32.1061|34.8631;4250|פתח תקווה - סגולה|32.1120|34.9013;4600|תל אביב - השלום|32.0670|34.7861;4640|צומת חולון|32.0371|34.7764;4660|חולון - וולפסון|32.0355|34.7598;4680|בת ים - יוספטל|32.0146|34.7621;4690|בת ים - הקוממיות|32.0008|34.7594;4800|כפר חב"ד|31.9931|34.8530;4900|תל אביב - ההגנה|32.0541|34.7848;5000|לוד|31.9452|34.8751;5010|רמלה|31.9288|34.8772;5150|לוד - גני אביב|31.9670|34.8786;5200|רחובות|31.9089|34.8061;5300|באר יעקב|31.9327|34.8285;5410|יבנה - מזרח|31.8618|34.7440;5800|אשדוד - עד הלום|31.7741|34.6661;5900|אשקלון|31.6766|34.6048;6150|קריית מלאכי - יואב|31.7473|34.8225;6300|בית שמש|31.7578|34.9894;6500|ירושלים - גן החיות התנ"כי|31.7449|35.1781;6700|ירושלים - מלחה|31.7478|35.1881;6900|מזכרת בתיה|31.8415|34.8559;7000|קריית גת|31.5992|34.7782;7300|באר שבע - צפון - האוניברסיטה|31.2621|34.8093;7320|באר שבע - מרכז|31.2432|34.7984;7500|דימונה|31.0686|35.0117;8550|להבים - רהט|31.3698|34.7981;8600|נמל התעופה בן גוריון (נתב"ג)|32.0003|34.8703;8700|כפר סבא - נורדאו|32.1674|34.9172;8800|ראש העין - צפון|32.1209|34.9345;9000|יבנה - מערב|31.8912|34.7314;9100|ראשון לציון - הראשונים|31.9489|34.8026;9200|הוד השרון - סוקולוב|32.1702|34.9016;9600|שדרות|31.5159|34.5861;9650|נתיבות|31.4110|34.5715;9700|אופקים|31.3218|34.6342;9800|ראשון לציון - משה דיין|31.9878|34.7574'
+  .split(';').map((x) => { const [id, n, la, lo] = x.split('|'); return [+id, n, +la, +lo]; });

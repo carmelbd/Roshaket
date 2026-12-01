@@ -4,7 +4,7 @@
 
 const KEY = 'trip-pocket-v1';
 let verTaps = 0;
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
 // Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
@@ -208,7 +208,7 @@ function genPacking() {
   add('מסמכים וכסף', 'כרטיסי טיסה / כרטיס עלייה למטוס');
   add('מסמכים וכסף', 'ביטוח נסיעות');
   add('מסמכים וכסף', 'כרטיס אשראי + כרטיס גיבוי');
-  add('מסמכים וכסף', `מעט מזומן ב${(CUR[d.currency] || [d.currency])[0]}`);
+  add('מסמכים וכסף', `מעט מזומן ב${curName(d.currency)}`);
   if (t.dest === 'newyork') add('מסמכים וכסף', 'אישור ESTA');
   add('מסמכים וכסף', 'רישיון נהיגה (אם שוכרים רכב)');
   // clothes
@@ -338,26 +338,39 @@ const placeQuery = (title) => `${title.replace(/^[^\p{L}\d"]+/u, '').split(' –
 
 // ---------- flights ----------
 const flightUrl = (num) => `https://www.flightradar24.com/data/flights/${encodeURIComponent(num.replace(/\s+/g, '').toLowerCase())}`;
+// all flight legs in order: outbound (+ connections), return (+ connections)
+function legs() {
+  const f = S.flight, out = [];
+  const push = (num, time, dir, via, i) => { if (num || time) out.push({ num: (num || '').trim(), time: time || '', dir, via: (via || '').trim(), i }); };
+  push(f.outNum, f.outTime, 'out', '', -1); (f.outConn || []).forEach((c, i) => push(c.num, c.time, 'out', c.via, i));
+  push(f.retNum, f.retTime, 'ret', '', -1); (f.retConn || []).forEach((c, i) => push(c.num, c.time, 'ret', c.via, i));
+  return out;
+}
+const legLabel = (l) => (l.dir === 'out' ? 'הלוך' : 'חזור') + (l.i >= 0 ? ` · טיסת המשך${l.via ? ' מ' + l.via : ''}` : '');
+function nextLeg() { const now = Date.now(); return legs().find((x) => !x.time || new Date(x.time).getTime() > now - 3 * 3600e3); }
+const icsTime = (v) => v.replace(/[-:]/g, '').slice(0, 13) + '00';
+const icsEvent = (start, mins, title, desc, alarms) => ['BEGIN:VEVENT', `UID:${uid()}@roshaket`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${icsTime(start)}`,
+  `DURATION:PT${mins}M`, `SUMMARY:${title}`, `DESCRIPTION:${desc}`, ...alarms.flatMap(([tr, txt]) => ['BEGIN:VALARM', `TRIGGER:${tr}`, 'ACTION:DISPLAY', `DESCRIPTION:${txt}`, 'END:VALARM']), 'END:VEVENT'].join('\r\n');
+const icsWrap = (ev) => ev.length ? ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Roshaket//HE', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') : '';
 function icsFor() {
-  const f = S.flight, ev = [];
-  const fmt = (v) => v.replace(/[-:]/g, '').slice(0, 13) + '00';
-  const add = (num, time, label) => {
-    if (!time) return;
-    ev.push(['BEGIN:VEVENT', `UID:${uid()}@roshaket`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART:${fmt(time)}`,
-      `DURATION:PT3H`, `SUMMARY:✈️ ${label}${num ? ' ' + num : ''}`, `DESCRIPTION:${num ? 'מעקב חי: ' + flightUrl(num) : 'ראש שקט'}`,
-      'BEGIN:VALARM', 'TRIGGER:-PT24H', 'ACTION:DISPLAY', 'DESCRIPTION:מחר טסים! לעשות צ\'ק-אין אונליין', 'END:VALARM',
-      'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:עוד 4 שעות להמראה – זמן לצאת לשדה', 'END:VALARM', 'END:VEVENT'].join('\r\n'));
-  };
-  add(f.outNum, f.outTime, `טיסה ל${dest().city}`);
-  add(f.retNum, f.retTime, 'טיסה הביתה');
-  return ev.length ? ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Roshaket//HE', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') : '';
+  const city = dest().city;
+  return icsWrap(legs().filter((l) => l.time).map((l) => {
+    const title = `✈️ ${l.i >= 0 ? `טיסת המשך${l.via ? ' מ' + l.via : ''}` : l.dir === 'out' ? `טיסה ל${city}` : 'טיסה הביתה'}${l.num ? ' ' + l.num : ''}`;
+    const desc = l.num ? 'מעקב חי: ' + flightUrl(l.num) : 'ראש שקט';
+    const alarms = l.i >= 0 ? [['-PT90M', 'עוד שעה וחצי ממריאה טיסת ההמשך – לבדוק שער ולוח טיסות']]
+      : [['-PT24H', 'מחר טסים! לעשות צ\'ק-אין אונליין'], ['-PT4H', 'עוד 4 שעות להמראה – זמן לצאת לשדה']];
+    return icsEvent(l.time, 180, title, desc, alarms);
+  }));
 }
 async function addToCalendar() {
   const ics = icsFor();
   if (!ics) { toast('קודם צריך למלא את מועד ההמראה'); return; }
-  const file = new File([ics], 'flight.ics', { type: 'text/calendar' });
+  shareIcs(ics, 'flight.ics');
+}
+async function shareIcs(ics, name) {
+  const file = new File([ics], name, { type: 'text/calendar' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); a.download = 'flight.ics'; a.click();
+  const a = document.createElement('a'); a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); a.download = name; a.click();
 }
 
 // ---------- expenses split ----------
@@ -417,7 +430,7 @@ function renderOnboarding() {
       `<button class="dest ${d.dest === 'custom' ? 'on' : ''}" data-act="ob-dest" data-k="custom"><span class="f">✏️</span>יעד אחר</button></div>` +
       (d.dest === 'custom' ? `<div class="card" style="margin-top:14px"><label>עיר</label><input data-ob="custom.city" value="${esc(d.custom.city)}" placeholder="למשל: ליסבון">
         <label>מדינה</label><input data-ob="custom.country" value="${esc(d.custom.country)}" placeholder="למשל: פורטוגל">
-        <label>מטבע מקומי</label><select data-ob="custom.currency">${currencyOptions(d.custom.currency, false)}</select></div>` : '');
+        <label>מטבע מקומי</label>${curButton('ob', d.custom.currency || 'EUR')}</div>` : '');
   } else if (st === 2) {
     body = `<h1>מתי טסים? 📅</h1><p class="lead">לפי התאריכים אבנה לך לו"ז יומי</p>
       <label>יום ההמראה</label><input type="date" data-ob="from" value="${esc(d.from)}">
@@ -453,6 +466,72 @@ async function finishOnboarding() {
 }
 
 // ---------- views ----------
+// every currency in the world, by country (names in Hebrew from the phone itself)
+const _cn = (() => { try { return new Intl.DisplayNames(['he'], { type: 'currency' }); } catch (e) { return null; } })();
+const _rn = (() => { try { return new Intl.DisplayNames(['he'], { type: 'region' }); } catch (e) { return null; } })();
+const _rnEn = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; } })();
+function curName(c) { if (CUR[c]) return CUR[c][0]; try { const n = _cn && _cn.of(c); if (n && n !== c) return n; } catch (e) {} return c; }
+function curSym(c) {
+  if (CUR[c]) return CUR[c][1];
+  try { const p = new Intl.NumberFormat('en', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((x) => x.type === 'currency'); if (p) return p.value; } catch (e) {}
+  return c;
+}
+const flagOf = (cc) => String.fromCodePoint(...[...cc].map((ch) => 127397 + ch.charCodeAt(0)));
+let CUR_ROWS = null;
+function curRows() {
+  if (!CUR_ROWS) CUR_ROWS = window.COUNTRY_CUR.map(([cc, code]) => {
+    let he = cc, en = '';
+    try { he = (_rn && _rn.of(cc)) || cc; en = (_rnEn && _rnEn.of(cc)) || ''; } catch (e) {}
+    return { cc, code, country: he, en, flag: flagOf(cc) };
+  }).sort((a, b) => a.country.localeCompare(b.country, 'he'));
+  return CUR_ROWS;
+}
+function curFlag(c) {
+  if (c === 'EUR') return '🇪🇺';
+  const rows = curRows(), r = rows.find((x) => x.code === c && x.cc === c.slice(0, 2)) || rows.find((x) => x.code === c);
+  return r ? r.flag : '💱';
+}
+const curButton = (t, sel, style = '') => `<button type="button" class="cur-btn" style="${style}" data-act="cur-pick" data-t="${t}" data-v="${sel}"><span>${curFlag(sel)}</span><b>${esc(curName(sel))}</b><small>${sel}</small><i>▾</i></button>`;
+function openCurPicker(t, sel) {
+  const withILS = t === 'calc' || t === 'exp';
+  const rows = curRows().filter((r) => withILS || r.code !== 'ILS');
+  const dc = S.trip && t !== 'ob' ? dest().currency : null;
+  const pop = [...new Set([dc, 'EUR', 'USD', 'GBP', withILS ? 'ILS' : null].filter(Boolean))];
+  const groups = {};
+  rows.forEach((r) => { const L = r.country[0]; (groups[L] = groups[L] || []).push(r); });
+  const letters = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'he'));
+  const item = (code, title, sub, flag, srch) => `<button class="cur-row ${code === sel ? 'on' : ''}" data-act="cur-set" data-t="${t}" data-v="${code}" data-s="${esc(srch.toLowerCase())}"><span class="cf">${flag}</span><span class="cn"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="cc">${code}</span></button>`;
+  sheet(`<h2>💱 בחירת מטבע</h2>
+    <input id="cur-q" type="search" placeholder="🔎 מדינה, מטבע או קוד – למשל: ארגנטינה" autocomplete="off" enterkeyhint="search">
+    <div class="cur-letters" id="cur-letters">${letters.map((L) => `<button data-act="cur-jump" data-k="${L}">${L}</button>`).join('')}</div>
+    <div id="cur-list">
+      <div class="section-title" data-pop>נפוצים</div>
+      ${pop.map((c) => item(c, curName(c), c === 'EUR' ? 'רוב אירופה' : curSym(c), curFlag(c), '')).join('').replace(/data-s=""/g, 'data-pop')}
+      ${letters.map((L) => `<div class="section-title" id="cur-L-${L}" data-h="${L}">${L}</div>` + groups[L].map((r) => item(r.code, r.country, `${curName(r.code)} · ${curSym(r.code)}`, r.flag, `${r.country} ${r.en} ${curName(r.code)} ${r.code}`)).join('')).join('')}
+      <p class="muted" id="cur-none" style="display:none;text-align:center">לא נמצא מטבע כזה 🤔</p>
+    </div>`);
+}
+function filterCur(q) {
+  q = q.trim().toLowerCase();
+  const list = $('#cur-list'); if (!list) return;
+  list.querySelectorAll('[data-pop]').forEach((x) => { x.style.display = q ? 'none' : ''; });
+  let any = false;
+  list.querySelectorAll('.cur-row[data-s]').forEach((x) => { const ok = !q || x.dataset.s.includes(q); x.style.display = ok ? '' : 'none'; if (ok) any = true; });
+  list.querySelectorAll('[data-h]').forEach((h) => { let n = h.nextElementSibling, vis = false; while (n && n.classList.contains('cur-row')) { if (n.style.display !== 'none') vis = true; n = n.nextElementSibling; } h.style.display = vis ? '' : 'none'; });
+  $('#cur-letters').style.display = q ? 'none' : '';
+  $('#cur-none').style.display = any ? 'none' : '';
+}
+function setCur(t, code) {
+  closeSheet();
+  if (t === 'ob') { OB.data.custom.currency = code; }
+  else if (t === 'calc') { calcState().cur = code; save(); }
+  else if (t === 'conv') { S.conv.cur = code; save(); }
+  else if (t === 'exp') { const h = $('#exp-cur'); if (h) h.value = code; }
+  const b = document.querySelector(`[data-act="cur-pick"][data-t="${t}"]`);
+  if (b) b.outerHTML = curButton(t, code, b.getAttribute('style') || '');
+  if (t === 'calc' || t === 'conv') render();
+  if (isNaN(ilsPer(code))) { if (navigator.onLine) refreshRates(true); else toast('צריך אינטרנט פעם אחת כדי להביא את השער של המטבע הזה'); }
+}
 function currencyOptions(sel, withILS = true) {
   const codes = new Set(Object.keys(CUR));
   if (S.rates && S.rates.r) Object.keys(S.rates.r).forEach((c) => codes.add(c));
@@ -464,16 +543,18 @@ function currencyOptions(sel, withILS = true) {
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 function flightCard() {
-  const f = S.flight, now = Date.now();
-  const list = [[f.outNum, f.outTime, 'הלוך'], [f.retNum, f.retTime, 'חזור']].filter((x) => x[0] || x[1]);
-  const next = list.find((x) => !x[1] || new Date(x[1]).getTime() > now - 3 * 3600e3);
-  if (!next) return '';
+  const now = Date.now(), l = nextLeg();
+  if (!l) return '';
+  const next = [l.num, l.time, legLabel(l)];
+  const chain = legs().filter((x) => x.dir === l.dir);
   const t = next[1] ? new Date(next[1]) : null;
   const hrs = t ? (t - now) / 3600e3 : null;
   const when = t ? t.toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'לא הוזן מועד';
   const left = hrs === null ? '' : hrs > 48 ? `בעוד ${Math.round(hrs / 24)} ימים` : hrs > 0 ? `בעוד ${Math.floor(hrs)} שעות ו-${Math.round((hrs % 1) * 60)} דק'` : 'ממריאה עכשיו';
-  return `<div class="card"><h3>✈️ הטיסה הבאה · ${next[2]}</h3><div class="row" style="align-items:flex-start"><div><b style="font-size:22px;direction:ltr;display:inline-block">${esc(next[0] || '')}</b><div class="muted">${when}</div>${left ? `<div style="color:var(--accent);font-weight:700">${left}</div>` : ''}</div></div>
-    <div class="grid2" style="margin-top:10px">${next[0] ? `<a class="btn secondary small" style="width:100%;text-decoration:none" href="${flightUrl(next[0])}" target="_blank">📡 מעקב חי</a>` : '<span></span>'}<button class="btn secondary small" style="width:100%" data-act="calendar">🔔 תזכורת</button></div></div>`;
+  const route = chain.length > 1 ? `<div class="legs-chain">${chain.map((x) => `<span class="${x === l ? 'on' : ''}">${x.i >= 0 && x.via ? `<small>${esc(x.via)}</small>` : ''}${esc(x.num || '✈️')}</span>`).join('<i>←</i>')}</div>` : '';
+  return `<div class="card"><h3>✈️ הטיסה הבאה · ${next[2]}</h3><div class="row" style="align-items:flex-start"><div><b style="font-size:22px;direction:ltr;display:inline-block">${esc(next[0] || '')}</b><div class="muted">${when}</div>${left ? `<div style="color:var(--accent);font-weight:700">${left}</div>` : ''}</div></div>${route}
+    <div class="grid2" style="margin-top:10px">${next[0] ? `<a class="btn secondary small" style="width:100%;text-decoration:none" href="${flightUrl(next[0])}" target="_blank">📡 מעקב חי</a>` : '<span></span>'}<button class="btn secondary small" style="width:100%" data-act="calendar">🔔 תזכורת</button></div>
+    ${l.i < 0 && (hrs === null || hrs < 72) ? `<button class="btn small" style="margin-top:8px" data-act="airport" data-k="${l.dir === 'out' ? 'tlv' : 'abroad'}">🚗 איך מגיעים לשדה?</button>` : ''}</div>`;
 }
 
 function viewHome() {
@@ -562,6 +643,14 @@ function viewGallery() {
     <p class="muted" style="font-size:12px;text-align:center">התמונות שמורות רק באפליקציה. כדי לשמור תמונה גם בגלריה של הטלפון: פותחים אותה ← "שמירה / שיתוף"</p>`;
 }
 
+function connUI(dir) {
+  const f = S.flight, arr = f[dir + 'Conn'] || [];
+  return arr.map((c, i) => `<div class="conn"><div class="row" style="justify-content:space-between;align-items:center"><b>🔁 טיסת המשך ${arr.length > 1 ? i + 1 : ''}</b><button class="btn ghost small danger-text" style="flex:none;width:auto;padding:4px 10px" data-act="conn-del" data-k="${dir}" data-i="${i}">הסרה</button></div>
+    <label>עצירה ב (עיר / שדה)</label><input data-bind="flight.${dir}Conn.${i}.via" value="${esc(c.via || '')}" placeholder="למשל: וינה">
+    <label>מספר טיסת ההמשך</label><input data-bind="flight.${dir}Conn.${i}.num" value="${esc(c.num || '')}" placeholder="OS213" autocapitalize="characters">
+    <label>מועד ההמראה מ${esc(c.via || 'העצירה')}</label><input type="datetime-local" data-bind="flight.${dir}Conn.${i}.time" value="${esc(c.time || '')}"></div>`).join('')
+    + `<button class="btn ghost small conn-add" data-act="conn-add" data-k="${dir}">➕ יש קונקשן? הוספת טיסת המשך</button>`;
+}
 function viewDocs() {
   if (S.ui.docs === 'gallery') return `<div class="view">${docsSeg()}${viewGallery()}</div>`;
   const f = S.flight;
@@ -577,12 +666,19 @@ function viewDocs() {
     <div class="section-title">פרטי טיסה</div>
     <div class="card">
       ${fld('outNum', '🛫 מספר טיסה הלוך', 'LY2365')}${fld('outTime', 'מועד ההמראה', '', 'datetime-local')}
+      ${connUI('out')}
+      <div class="leg-sep"></div>
       ${fld('retNum', '🛬 מספר טיסה חזור', 'LY2366')}${fld('retTime', 'מועד ההמראה', '', 'datetime-local')}
+      ${connUI('ret')}
+      <div class="leg-sep"></div>
       ${fld('pnr', '🔖 מספר הזמנה (Booking number / PNR)', 'למשל: X7K2QP')}
       <p class="muted" style="font-size:12px;margin:4px 0 0">קוד של 6 אותיות ומספרים מאישור ההזמנה של חברת התעופה (נקרא גם "קוד הזמנה" או Booking reference). צריך אותו לצ'ק-אין ולשינויים בטיסה.</p>
       <div class="grid2" style="margin-top:12px"><button class="btn secondary small" style="width:100%" data-act="track">📡 מעקב חי</button><button class="btn secondary small" style="width:100%" data-act="calendar">🔔 תזכורת ביומן</button></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0">"תזכורת ביומן" מוסיפה את הטיסות ליומן של הטלפון עם התראה יום לפני ו-4 שעות לפני.</p>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">"תזכורת ביומן" מוסיפה את כל הטיסות (כולל קונקשנים) ליומן של הטלפון עם התראה יום לפני ו-4 שעות לפני.</p>
     </div>
+    <div class="section-title">איך מגיעים לשדה?</div>
+    <div class="card"><p class="muted" style="margin:0 0 10px">רכב, רכבת, אוטובוס או מונית – עם שעת יציאה מחושבת לפי הטיסה.</p>
+      <div class="grid2"><button class="btn secondary small" style="width:100%" data-act="airport" data-k="tlv">🇮🇱 מהבית לנתב״ג</button><button class="btn secondary small" style="width:100%" data-act="airport" data-k="abroad">${dest().flag} מהמלון לשדה</button></div></div>
     <div class="section-title">לינה</div>
     <div class="card">
       ${fld('hotel', 'שם המלון / הדירה', 'Hotel ...')}
@@ -625,7 +721,7 @@ function niceRound(x) { if (!x) return 0; const step = Math.max(1, Math.pow(10, 
 function calcResultHTML() {
   const { c, bill, pct, tip, grand, rows, warn } = calcCompute();
   if (!bill) return '<p class="muted" style="text-align:center;margin:0">מכניסים את הסכום שבחשבון ☝️</p>';
-  const per = ilsPer(c.cur), sym = CUR[c.cur] ? CUR[c.cur][1] : c.cur, money = (v) => `<span style="direction:ltr;display:inline-block">${fmtN(v)} ${sym}</span>`;
+  const per = ilsPer(c.cur), sym = curSym(c.cur), money = (v) => `<span style="direction:ltr;display:inline-block">${fmtN(v)} ${sym}</span>`;
   const r = niceRound(grand);
   return `${rows.map((x) => `<div class="exp"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:12px">${money(x.base)} + טיפ ${money(x.tip)}</div></div><div class="amt" style="font-size:18px">${money(x.base + x.tip)}<small>₪${fmtN((x.base + x.tip) * per, 0)}</small></div></div>`).join('')}
     ${warn ? `<p class="muted" style="font-size:13px;color:var(--accent)">⚠️ ${warn}</p>` : ''}
@@ -638,7 +734,7 @@ function viewRestaurant() {
   const tips = [0, 5, 10, 12.5, 15, 18, 20];
   return `<div class="card">
       <label style="margin-top:0">כמה יצא החשבון?</label>
-      <div class="row"><input class="conv-amount" style="font-size:28px;padding:10px" inputmode="decimal" data-calc="bill" value="${esc(c.bill)}" placeholder="0"><select data-calc-sel="cur" style="flex:.7">${currencyOptions(c.cur)}</select></div>
+      <div class="row"><input class="conv-amount" style="font-size:28px;padding:10px" inputmode="decimal" data-calc="bill" value="${esc(c.bill)}" placeholder="0">${curButton('calc', c.cur, 'flex:.7')}</div>
     </div>
     <div class="card"><h3>💁 כמה טיפ?</h3>
       <p class="muted" style="margin:0 0 10px;font-size:13px">ב${esc(d.city)}: ${esc(d.tipping)}</p>
@@ -671,7 +767,7 @@ function viewMoney() {
   const amt = parseFloat(String(S.conv.amt).replace(/,/g, '')) || 0;
   const toILS = S.conv.dir === 'toILS';
   const result = toILS ? amt * per : amt / per;
-  const sym = (c) => (CUR[c] ? CUR[c][1] : c);
+  const sym = curSym;
   // quick table
   const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
   const rows = nice.filter((n) => n * per >= 3 && n * per <= 3000).slice(0, 8);
@@ -680,9 +776,9 @@ function viewMoney() {
   const ps = people();
   return `<div class="view">${moneySeg()}
     <div class="card">
-      <select data-act-change="conv-cur">${currencyOptions(cur, false)}</select>
+      ${curButton('conv', cur)}
       <input class="conv-amount" inputmode="decimal" data-conv value="${esc(S.conv.amt)}" placeholder="0">
-      <div style="text-align:center" class="muted">${toILS ? `${CUR[cur] ? CUR[cur][0] : cur} ← שקלים` : `שקלים ← ${CUR[cur] ? CUR[cur][0] : cur}`}</div>
+      <div style="text-align:center" class="muted">${toILS ? `${esc(curName(cur))} ← שקלים` : `שקלים ← ${esc(curName(cur))}`}</div>
       <button class="swap" data-act="conv-swap" aria-label="החלף כיוון">⇅</button>
       <div class="conv-result" id="conv-res">${toILS ? '₪' : sym(cur)} ${fmtN(result)}</div>
       <p class="muted" style="text-align:center;margin:4px 0 0;font-size:13px">1 ${cur} = ₪${fmtN(per, 4)} · ${upd ? 'עודכן ' + upd.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'שער משוער – יתעדכן כשיהיה אינטרנט'}
@@ -692,7 +788,7 @@ function viewMoney() {
     <div class="card">
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="muted" style="flex:none">מי בטיול:</span>${ps.map((p) => personChip(p, 'exp')).join('')}<button class="chip small-chip" style="border-style:dashed" data-act="person-add" data-ctx="exp">+ להוסיף</button></div>
       <div class="total"><span>סה"כ הוצאות</span><span style="direction:ltr">₪${fmtN(total, 0)}</span></div>
-      <div class="row" style="margin-top:12px"><input id="exp-amt" inputmode="decimal" placeholder="סכום" style="flex:.6"><select id="exp-cur" style="flex:.8">${currencyOptions(d.currency)}</select></div>
+      <div class="row" style="margin-top:12px"><input id="exp-amt" inputmode="decimal" placeholder="סכום" style="flex:.6">${curButton('exp', d.currency, 'flex:.8')}<input type="hidden" id="exp-cur" value="${d.currency}"></div>
       ${ps.length > 1 ? `<div class="row" style="margin-top:8px"><select id="exp-who">${ps.map((p) => `<option value="${p.id}" ${p.id === S.ui.lastWho ? 'selected' : ''}>שילם/ה: ${esc(p.name)}</option>`).join('')}</select><label class="tog"><input type="checkbox" id="exp-personal"> רק שלו/ה</label></div>` : ''}
       <div class="add-line"><input id="exp-desc" placeholder="על מה? (קפה, מונית...)" enterkeyhint="done" data-enter="exp-add"><button class="btn small" style="flex:none" data-act="exp-add">+</button></div>
       <div style="margin-top:8px">${S.expenses.slice().reverse().map((e) => `<div class="exp"><div><b>${esc(e.desc || 'הוצאה')}</b><div class="muted" style="font-size:12px">${fmtDay(e.date)}${ps.length > 1 ? ` · ${esc(personName(e.who))}${e.personal ? ' (אישי)' : ''}` : ''}</div></div><div class="row" style="flex:none;gap:4px"><div class="amt">₪${fmtN(e.amt * ilsPer(e.cur), 0)}${e.cur !== 'ILS' ? `<small>${fmtN(e.amt)} ${e.cur}</small>` : ''}</div><button class="del" style="color:var(--muted);width:30px;height:30px" data-act="exp-del" data-id="${e.id}">✕</button></div></div>`).join('') || '<p class="muted">עוד לא נרשמו הוצאות</p>'}</div>
@@ -702,7 +798,7 @@ function viewMoney() {
       <p class="muted" style="margin:10px 0 0;font-size:13px">הוצאות משותפות: ₪${fmtN(B.shared, 0)} · חלק של כל אחד: ₪${fmtN(B.share, 0)}</p></div>
     <div class="section-title">איך מתחשבנים</div>
     <div class="card">${B.moves.length ? B.moves.map((m) => `<div class="tip"><span class="e">💸</span><span><b>${esc(m[0])}</b> מעביר/ה ל<b>${esc(m[1])}</b> <b style="color:var(--accent);direction:ltr;display:inline-block">₪${fmtN(m[2], 0)}</b></span></div>`).join('') : '<p class="muted" style="margin:0">הכל מאוזן – אף אחד לא חייב לאף אחד 🤝</p>'}</div>`; })() : ''}
-    <div class="section-title">טבלה מהירה – ${CUR[cur] ? CUR[cur][0] : cur}</div>
+    <div class="section-title">טבלה מהירה – ${esc(curName(cur))}</div>
     <div class="card"><table class="rate-table">${rows.map((n) => `<tr><td>${fmtN(n, 0)} ${sym(cur)}</td><td>₪${fmtN(n * per, n * per < 10 ? 2 : 0)}</td></tr>`).join('')}</table></div>
   </div>`;
 }
@@ -715,7 +811,7 @@ function viewGuide() {
   let body = '';
   if (g === 'know') {
     body = `<div class="card"><div class="facts">
-        <div class="fact"><small>מטבע</small><b>${CUR[d.currency] ? CUR[d.currency][0] : d.currency} (${d.currency})</b></div>
+        <div class="fact"><small>מטבע</small><b>${esc(curName(d.currency))} (${d.currency})</b></div>
         <div class="fact"><small>שפה</small><b>${esc(d.lang)}</b></div>
         <div class="fact wide"><small>🔌 שקע חשמל</small><b>${esc(d.plug)}</b></div>
         <div class="fact wide"><small>🆘 חירום</small><b>${esc(d.emergency)}</b></div>
@@ -836,6 +932,88 @@ function openTaxi() {
   if (!f.address && !f.hotel) { S.ui.tab = 'docs'; render(); toast('קודם צריך להוסיף את כתובת המלון'); return; }
   const el = document.createElement('div'); el.className = 'taxi'; el.id = 'taxi';
   el.innerHTML = `<div class="t1">Please take me to · בבקשה קח אותי ל</div><div class="t2">${esc(f.hotel || '')}</div><div class="t3">${esc(f.address || '')}</div>${f.hotelPhone ? `<div class="t3" style="margin-top:14px">☎ ${esc(f.hotelPhone)}</div>` : ''}<button class="btn" style="margin-top:40px" data-act="close-taxi">סגירה</button>`;
+  document.body.appendChild(el);
+}
+// ---------- getting to the airport ----------
+const hm = (d) => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+const gdir = (from, to, mode) => `https://www.google.com/maps/dir/?api=1${from ? '&origin=' + encodeURIComponent(from) : ''}&destination=${encodeURIComponent(to)}&travelmode=${mode}`;
+const RAIL = () => window.RAIL_STATIONS.filter((x) => x[0] !== window.TLV.rail).slice().sort((a, b) => a[1].localeCompare(b[1], 'he'));
+const railUrl = (from, to, d) => `https://www.rail.co.il/?page=routePlanSearchResults&fromStation=${from}&toStation=${to}&date=${iso(d)}&hours=${String(d.getHours()).padStart(2, '0')}&minutes=${String(d.getMinutes()).padStart(2, '0')}&scheduleType=2`;
+function apInfo(k) {
+  const f = S.flight, d = dest(), T = window.TLV;
+  if (k === 'tlv') return { k, title: '🛫 מהבית לנתב״ג', fromKey: 'homeAddr', from: f.homeAddr || '', fromLbl: 'יוצאים מ... (כתובת)', fromPh: 'למשל: הרצל 10, רמת גן', to: T.en, toHe: 'נתב״ג – טרמינל 3', flight: f.outTime, num: f.outNum, earlyKey: 'earlyTlv', early: +(f.earlyTlv || 3), driveKey: 'driveTlv', drive: +(f.driveTlv || 60), il: true };
+  const ap = (window.AIRPORTS || {})[S.trip.dest] || ['', `${d.custom ? (S.trip.custom && S.trip.custom.city) || d.city : d.city} airport`];
+  return { k, title: `🛬 מהמלון לשדה ב${d.city}`, fromKey: 'address', from: f.address || f.hotel || '', fromLbl: 'כתובת המלון / הדירה', fromPh: 'Street 1, City', to: f.apAbroad || ap[1], apDef: ap[1], code: ap[0], toHe: `שדה התעופה${ap[0] ? ' ' + ap[0] : ''}`, flight: f.retTime, num: f.retNum, earlyKey: 'earlyAbroad', early: +(f.earlyAbroad || 2.5), driveKey: 'driveAbroad', drive: +(f.driveAbroad || 45), il: false };
+}
+function apTimes(x) {
+  if (!x.flight) return null;
+  const fl = new Date(x.flight), arrive = new Date(fl - x.early * 3600e3), leave = new Date(arrive - x.drive * 60e3);
+  return { fl, arrive, leave };
+}
+function openAirport(k, keepScroll) {
+  const x = apInfo(k), tm = apTimes(x), f = S.flight;
+  const modes = x.il ? [['car', '🚗 רכב'], ['train', '🚆 רכבת'], ['bus', '🚌 אוטובוס'], ['taxi', '🚕 מונית']] : [['taxi', '🚕 מונית'], ['bus', '🚌 תחב״צ'], ['car', '🚗 רכב']];
+  const mode = modes.some((m) => m[0] === S.ui.apMode) ? S.ui.apMode : modes[0][0];
+  const chips = (key, vals, cur, fmt) => `<div class="chips ap-chips">${vals.map((v) => `<button class="chip ${+cur === v ? 'on' : ''}" data-act="ap-set" data-k="${k}" data-f="${key}" data-v="${v}">${fmt(v)}</button>`).join('')}</div>`;
+  const when = tm ? tm.fl.toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const head = tm ? `<div class="ap-flight">✈️ <b style="direction:ltr;display:inline-block">${esc(x.num || 'הטיסה')}</b> · ${when}</div>`
+    : `<div class="ap-flight warn">💡 כדי לחשב מתי לצאת, צריך להוסיף את מועד ההמראה ב"מסמכים" ← פרטי טיסה</div>`;
+  const arriveBox = tm ? `<div class="ap-time"><small>להגיע לשדה עד</small><b>${hm(tm.arrive)}</b>${chips(x.earlyKey, x.il ? [2.5, 3, 3.5] : [2, 2.5, 3], x.early, (v) => `${v} ש׳ לפני`)}</div>` : '';
+  const leaveBox = tm ? `<div class="ap-time leave"><small>⏰ לצאת ב</small><b>${hm(tm.leave)}</b><span class="muted" style="font-size:13px">זמן נסיעה משוער:</span>${chips(x.driveKey, [20, 30, 45, 60, 90, 120], x.drive, (v) => v < 60 ? `${v} דק׳` : `${v / 60 === 1 ? 'שעה' : v / 60 + ' ש׳'}`)}
+    <button class="btn secondary small" style="margin-top:8px" data-act="ap-remind" data-k="${k}">🔔 תזכורת ביומן לצאת בזמן</button></div>` : '';
+  let body = '';
+  if (mode === 'car') {
+    body = leaveBox + `<div class="grid2"><a class="btn small" style="width:100%;text-decoration:none" target="_blank" href="${x.il ? `https://waze.com/ul?ll=${window.TLV.lat},${window.TLV.lon}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(x.to)}&navigate=yes`}">🧭 Waze</a><a class="btn secondary small" style="width:100%;text-decoration:none" target="_blank" href="${gdir(x.from, x.to, 'driving')}">🗺️ Google Maps</a></div>
+      <p class="muted ap-tip">💡 ${x.il ? 'ביום הטיסה Waze יראה את הפקקים בזמן אמת – כדאי לבדוק שוב לפני היציאה. חניה ארוכה בנתב״ג: כדאי להזמין מקום מראש באתר רשות שדות התעופה.' : 'רכב שכור? צריך להחזיר אותו לפני הצ׳ק-אין – כדאי להוסיף חצי שעה לזמן הנסיעה.'}</p>`;
+  } else if (mode === 'train') {
+    const st = window.RAIL_STATIONS.find((s0) => s0[0] === +f.railFrom);
+    const trainBy = tm ? new Date(tm.arrive - 10 * 60e3) : null;
+    const day = trainBy ? trainBy.getDay() : -1, h = trainBy ? trainBy.getHours() : 0;
+    const shabbat = trainBy && ((day === 5 && h >= 15) || (day === 6 && h < 21));
+    body = `<label>תחנת יציאה</label><div class="row"><select data-bind="flight.railFrom" data-ap="${k}"><option value="">בחירת תחנה...</option>${RAIL().map((s0) => `<option value="${s0[0]}" ${+f.railFrom === s0[0] ? 'selected' : ''}>${esc(s0[1])}</option>`).join('')}</select><button class="btn secondary small" style="flex:none;width:auto" data-act="ap-near">📍 הכי קרובה</button></div>
+      ${shabbat ? '<div class="ap-flight warn">⚠️ הטיסה יוצאת בשבת – ביום שישי אחה״צ ובשבת אין רכבות. כדאי לבחור מונית או רכב.</div>' : ''}
+      ${trainBy ? `<div class="ap-time"><small>רכבת שמגיעה לנתב״ג עד</small><b>${hm(trainBy)}</b><span class="muted" style="font-size:13px">התחנה נמצאת בטרמינל 3 – מהרציף לדלפקים כ-10 דקות</span></div>` : ''}
+      <a class="btn ${st && trainBy ? '' : 'disabled'}" style="text-decoration:none;margin-top:8px" target="_blank" ${st && trainBy ? `href="${railUrl(st[0], window.TLV.rail, trainBy)}"` : 'aria-disabled="true"'}>🚆 לוח זמנים ברכבת ישראל</a>
+      ${!st ? '<p class="muted ap-tip">בוחרים תחנה, והקישור יפתח את אתר רכבת ישראל עם כל הרכבות שמגיעות לנתב״ג בזמן.</p>' : `<a class="btn secondary small" style="text-decoration:none;margin-top:8px" target="_blank" href="${gdir(x.from, st[1] + ' תחנת רכבת', 'transit')}">🧭 איך מגיעים לתחנה ${esc(st[1])}</a>`}`;
+  } else if (mode === 'bus') {
+    body = `${tm ? `<p class="muted ap-tip" style="margin:0 0 10px">🕐 בגוגל מפות לוחצים על "יציאה עכשיו" ← "הגעה עד" ← <b>${hm(tm.arrive)}</b>, ומקבלים את הקו שמגיע בזמן.</p>` : ''}
+      <div class="grid2"><a class="btn small" style="width:100%;text-decoration:none" target="_blank" href="${gdir(x.from, x.to, 'transit')}">🗺️ Google Maps</a>${x.il ? `<a class="btn secondary small" style="width:100%;text-decoration:none" target="_blank" href="https://moovitapp.com/?to=${encodeURIComponent(window.TLV.name)}&tll=${window.TLV.lat}_${window.TLV.lon}&lang=he">🚌 Moovit</a>` : `<a class="btn secondary small" style="width:100%;text-decoration:none" target="_blank" href="https://moovitapp.com/?to=${encodeURIComponent(x.to)}&lang=he">🚌 Moovit</a>`}</div>
+      <p class="muted ap-tip">💡 ${x.il ? 'גוגל מפות ומוביט משלבים רכבות ואוטובוסים יחד ומראים את הדרך הכי מהירה מהכתובת שלך.' : 'ברוב הערים יש רכבת או אוטובוס ישיר לשדה (Airport Express) – זול בהרבה ממונית.'}</p>`;
+  } else {
+    body = leaveBox + (x.il ? `<p class="muted ap-tip">🚕 כדאי להזמין מונית מראש ליום הטיסה (באפליקציות כמו Gett או Yango) ${tm ? `לשעה <b>${hm(tm.leave)}</b>` : ''}. בלילה ובחגים יש תוספת תעריף.</p>`
+      : `<button class="btn small" data-act="ap-taxi" data-k="${k}">🚕 הצג לנהג: לשדה התעופה</button><p class="muted ap-tip">💡 אפליקציות מוניות נפוצות בחו״ל: Uber, Bolt, Free Now. כדאי להזמין מהמלון כמה דקות לפני שעת היציאה.</p>`);
+  }
+  const sc = keepScroll && $('#sheet .sheet') ? $('#sheet .sheet').scrollTop : 0;
+  sheet(`<h2>${x.title}</h2>${head}
+    <label>${x.fromLbl}</label><input data-bind="flight.${x.fromKey}" value="${esc(x.from)}" placeholder="${x.fromPh}">
+    ${x.il ? '' : `<label>שדה התעופה</label><input data-bind="flight.apAbroad" value="${esc(S.flight.apAbroad || '')}" placeholder="${esc(x.apDef)}">`}
+    ${arriveBox}
+    <div class="seg" style="margin-top:12px">${modes.map(([m, l]) => `<button class="${m === mode ? 'on' : ''}" data-act="ap-mode" data-k="${k}" data-v="${m}">${l}</button>`).join('')}</div>
+    ${body}
+    <button class="btn ghost" style="margin-top:10px" data-act="close-sheet">סגירה</button>`);
+  if (sc) $('#sheet .sheet').scrollTop = sc;
+}
+function nearestStation() {
+  if (!navigator.geolocation) { toast('אין גישה למיקום'); return; }
+  toast('מחפש את התחנה הקרובה...');
+  navigator.geolocation.getCurrentPosition((p) => {
+    const { latitude: la, longitude: lo } = p.coords, R = window.RAIL_STATIONS.filter((x) => x[0] !== window.TLV.rail);
+    const d2 = (s0) => (s0[2] - la) ** 2 + ((s0[3] - lo) * Math.cos(la * Math.PI / 180)) ** 2;
+    const best = R.slice().sort((a, b) => d2(a) - d2(b))[0];
+    S.flight.railFrom = String(best[0]); save(); openAirport('tlv', true); toast('התחנה הכי קרובה: ' + best[1]);
+  }, () => toast('לא הצלחתי לקבל מיקום – אפשר לבחור מהרשימה'), { timeout: 10000, maximumAge: 600000 });
+}
+function remindLeave(k) {
+  const x = apInfo(k), tm = apTimes(x);
+  if (!tm) { toast('קודם צריך למלא את מועד ההמראה'); return; }
+  const p2 = (n) => String(n).padStart(2, '0'), d = tm.leave;
+  const local = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  shareIcs(icsWrap([icsEvent(local, x.drive, `🚗 לצאת ל${x.toHe}`, `${x.num ? 'טיסה ' + x.num + ' · ' : ''}להגיע לשדה עד ${hm(tm.arrive)}`, [['-PT30M', 'עוד חצי שעה יוצאים לשדה – דרכון, טלפון, מטען 🧳'], ['PT0M', 'הגיע הזמן לצאת לשדה ✈️']])]), 'leave-for-airport.ics');
+}
+function openTaxiTo(k) {
+  const x = apInfo(k);
+  const el = document.createElement('div'); el.className = 'taxi'; el.id = 'taxi';
+  el.innerHTML = `<div class="t1">Please take me to the airport · בבקשה קח אותי לשדה התעופה</div><div class="t2">✈️ ${esc(x.to)}</div>${x.code ? `<div class="t3">${esc(x.code)}</div>` : ''}<button class="btn" style="margin-top:40px" data-act="close-taxi">סגירה</button>`;
   document.body.appendChild(el);
 }
 function openSOS() {
@@ -1274,8 +1452,11 @@ document.addEventListener('click', async (e) => {
     // onboarding
     case 'ob-dest': OB.data.dest = el.dataset.k; render(); if (el.dataset.k !== 'custom') setTimeout(() => { OB.step = 2; render(); }, 180); break;
     case 'ob-people': OB.data.people = Math.max(1, Math.min(30, OB.data.people + +el.dataset.d)); if (OB.data.people === 1) OB.data.company = 'solo'; else if (OB.data.company === 'solo') OB.data.company = 'couple'; render(); break;
-    case 'ob-company': OB.data.company = el.dataset.k; render(); break;
+    case 'ob-company': { const k = el.dataset.k, D0 = OB.data; D0.company = k; if (k === 'solo') D0.people = 1; else if (k === 'couple') D0.people = 2; else if (D0.people < 2) D0.people = k === 'family' ? 3 : 2; render(); break; }
     case 'feedback': openFeedback(); break;
+    case 'cur-pick': openCurPicker(el.dataset.t, el.dataset.v); break;
+    case 'cur-set': setCur(el.dataset.t, el.dataset.v); break;
+    case 'cur-jump': { const h = document.getElementById('cur-L-' + el.dataset.k); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); break; }
     case 'fb-kind': { const keep = { m: $('#fb-msg').value, c: $('#fb-contact').value }; S.ui.fbk = el.dataset.k; save(); openFeedback(keep); break; }
     case 'fb-send': sendFeedback(); break;
     case 'ver-tap': if ((verTaps = (verTaps || 0) + 1) >= 5) { verTaps = 0; const off = !localStorage.getItem('rs-notrack'); if (off) localStorage.setItem('rs-notrack', '1'); else localStorage.removeItem('rs-notrack'); toast(off ? 'המכשיר הזה לא נספר בסטטיסטיקה ✅' : 'המכשיר הזה נספר שוב'); } break;
@@ -1418,7 +1599,15 @@ document.addEventListener('click', async (e) => {
     case 'nav-item': navigateTo(placeQuery(it()[ii].title)); break;
     case 'nav-hotel': { const f = S.flight; if (!f.address && !f.hotel) { S.ui.tab = 'docs'; S.ui.docs = 'docs'; render(); toast('קודם צריך להוסיף את כתובת המלון'); return; } navigateTo(f.address || `${f.hotel} ${dest().city}`); break; }
     // flights
-    case 'track': { const n = S.flight.outNum || S.flight.retNum; if (!n) { toast('קודם צריך למלא מספר טיסה'); return; } const now = Date.now(); const num = S.flight.retNum && S.flight.outTime && new Date(S.flight.outTime).getTime() < now - 6 * 3600e3 ? S.flight.retNum : n; window.open(flightUrl(num), '_blank'); break; }
+    case 'track': { const nl = nextLeg(), any = legs().find((x) => x.num); const num = (nl && nl.num) || (any && any.num); if (!num) { toast('קודם צריך למלא מספר טיסה'); return; } window.open(flightUrl(num), '_blank'); break; }
+    case 'conn-add': { const k = el.dataset.k + 'Conn'; S.flight[k] = (S.flight[k] || []).concat([{ via: '', num: '', time: '' }]); save(); render(); break; }
+    case 'conn-del': { const k = el.dataset.k + 'Conn'; (S.flight[k] || []).splice(+el.dataset.i, 1); save(); render(); break; }
+    case 'airport': openAirport(el.dataset.k); break;
+    case 'ap-set': { S.flight[el.dataset.f] = el.dataset.v; save(); openAirport(el.dataset.k, true); break; }
+    case 'ap-mode': S.ui.apMode = el.dataset.v; save(); openAirport(el.dataset.k, true); break;
+    case 'ap-near': nearestStation(); break;
+    case 'ap-remind': remindLeave(el.dataset.k); break;
+    case 'ap-taxi': openTaxiTo(el.dataset.k); break;
     case 'calendar': addToCalendar(); break;
     // gallery
     case 'docs-seg': S.ui.docs = el.dataset.k; S.ui.tab = 'docs'; save(); render(); break;
@@ -1482,6 +1671,7 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.id === 'cur-q') { filterCur(el.value); return; }
   if (el.dataset.ob) {
     const path = el.dataset.ob.split('.'); let o = OB.data; while (path.length > 1) o = o[path.shift()]; o[path[0]] = el.value;
     const btn = document.querySelector('[data-act="ob-next"]');
@@ -1503,12 +1693,13 @@ document.addEventListener('input', (e) => {
     S.conv.amt = el.value; save();
     const cur = S.conv.cur || dest().currency, per = ilsPer(cur), amt = parseFloat(el.value.replace(/,/g, '')) || 0;
     const toILS = S.conv.dir === 'toILS';
-    $('#conv-res').textContent = `${toILS ? '₪' : (CUR[cur] ? CUR[cur][1] : cur)} ${fmtN(toILS ? amt * per : amt / per)}`;
+    $('#conv-res').textContent = `${toILS ? '₪' : curSym(cur)} ${fmtN(toILS ? amt * per : amt / per)}`;
   }
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.actChange === 'conv-cur') { S.conv.cur = el.value; save(); render(); }
+  if (el.dataset.ap) { openAirport(el.dataset.ap, true); return; }
   if (el.dataset.calcSel) { calcState()[el.dataset.calcSel] = el.value; save(); render(); }
   if (el.dataset.calcChk) { calcState()[el.dataset.calcChk] = el.checked; save(); render(); }
   if (el.hasAttribute('data-file') && el.files.length) { addFiles([...el.files]); el.value = ''; }
