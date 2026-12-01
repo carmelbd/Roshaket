@@ -4,7 +4,7 @@
 
 const KEY = 'trip-pocket-v1';
 let verTaps = 0;
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
 // Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
@@ -619,13 +619,17 @@ function viewPlan() {
 }
 const tagLabel = (k) => { const x = window.INTERESTS.find((i) => i[0] === k); return x ? x[1] + ' ' + x[2] : ''; };
 
+function packCats() { return [...new Set(S.packing.map((x) => x.cat))]; }
+function packCurCat() { const cats = packCats(), c = S.ui.packCat; return c && (cats.includes(c) || c === S.ui.packNewCat) ? c : (cats.includes('שלי') ? 'שלי' : cats[0] || 'שלי'); }
 function viewPack() {
-  const cats = [...new Set(S.packing.map((x) => x.cat))];
+  const cats = packCats();
   const done = S.packing.filter((x) => x.on).length;
+  const cur = packCurCat(), opts = cats.includes(cur) ? cats : [cur, ...cats];
   return `<div class="view">
     <div class="card"><div class="row"><div><b style="font-size:20px">${done}/${S.packing.length}</b> <span class="muted">ארוזים</span></div><button class="btn ghost small" style="flex:none" data-act="pack-reset">אפס סימונים</button></div><div class="progress"><i style="width:${S.packing.length ? (done / S.packing.length) * 100 : 0}%"></i></div></div>
-    <div class="card"><div class="add-line" style="margin:0"><input id="pack-new" placeholder="להוסיף פריט משלך..." enterkeyhint="done" data-enter="pack-add"><button class="btn small" style="flex:none" data-act="pack-add">+</button></div></div>
-    ${cats.map((c) => `<div class="section-title">${esc(c)}</div><div class="card">${S.packing.filter((x) => x.cat === c).map((x) => `<div class="check ${x.on ? 'on' : ''}"><button class="box" data-act="pack-tog" data-id="${x.id}">${x.on ? '✓' : ''}</button><span class="lbl" data-act="pack-tog" data-id="${x.id}">${esc(x.text)}</span><button class="del" data-act="pack-del" data-id="${x.id}">✕</button></div>`).join('')}</div>`).join('')}
+    <div class="card"><div class="add-line" style="margin:0"><input id="pack-new" placeholder="להוסיף פריט משלך..." enterkeyhint="done" data-enter="pack-add"><button class="btn small" style="flex:none" data-act="pack-add">+</button></div>
+      <div class="pack-cat-line"><span class="muted">לקטגוריה:</span><select id="pack-cat" data-act-change="pack-cat" aria-label="לאיזו קטגוריה להוסיף">${opts.map((c) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new">➕ קטגוריה חדשה...</option></select></div></div>
+    ${cats.map((c, ci) => `<div class="section-title pack-cat-h"><span>${esc(c)}</span><button class="cat-edit" data-act="pack-cat-edit" data-c="${ci}" aria-label="לשנות את שם הקטגוריה">✏️</button></div><div class="card">${S.packing.filter((x) => x.cat === c).map((x) => `<div class="check ${x.on ? 'on' : ''}"><button class="box" data-act="pack-tog" data-id="${x.id}">${x.on ? '✓' : ''}</button><span class="lbl" data-act="pack-tog" data-id="${x.id}">${esc(x.text)}</span><button class="del" data-act="pack-del" data-id="${x.id}">✕</button></div>`).join('')}</div>`).join('')}
   </div>`;
 }
 
@@ -1542,7 +1546,28 @@ document.addEventListener('click', async (e) => {
       if (!await ask({ title: 'למחוק מהרשימה?', text: x.text })) return;
       S.packing.splice(i, 1); save(); render(); undoToast('הפריט נמחק', () => { S.packing.splice(i, 0, x); }); break;
     }
-    case 'pack-add': { const v = $('#pack-new').value.trim(); if (!v) return; S.packing.unshift({ id: uid(), cat: 'שלי', text: v, on: false }); save(); render(); setTimeout(() => $('#pack-new')?.focus(), 50); break; }
+    case 'pack-add': {
+      const v = $('#pack-new').value.trim(); if (!v) return;
+      const cat = packCurCat(), at = S.packing.findIndex((p) => p.cat === cat);
+      S.packing.splice(at < 0 ? 0 : at, 0, { id: uid(), cat, text: v, on: false });
+      S.ui.packCat = cat; S.ui.packNewCat = ''; save(); render(); toast(`נוסף ל"${cat}"`); setTimeout(() => $('#pack-new')?.focus(), 50); break;
+    }
+    case 'pack-cat-edit': {
+      const c = packCats()[+el.dataset.c]; if (c == null) return;
+      sheet(`<h2>✏️ שם הקטגוריה</h2><input id="pc-name" value="${esc(c)}" maxlength="40" enterkeyhint="done" data-enter="pack-cat-save" data-d="${el.dataset.c}"><p class="muted" style="margin:8px 0 0">אם תבחרו שם של קטגוריה שכבר קיימת – הפריטים יתאחדו איתה.</p><button class="btn" style="margin-top:16px" data-act="pack-cat-save" data-d="${el.dataset.c}">שמירה</button>`);
+      setTimeout(() => { const i = $('#pc-name'); if (i) { i.focus(); i.select(); } }, 60); break;
+    }
+    case 'pack-cat-save': {
+      const c = packCats()[+el.dataset.d], v = ($('#pc-name')?.value || '').trim().slice(0, 40);
+      if (c == null) { closeSheet(); return; }
+      if (!v) { toast('צריך שם לקטגוריה'); return; }
+      if (v !== c) { const merge = packCats().includes(v); if (merge) { const mv = S.packing.filter((p) => p.cat === c); S.packing = S.packing.filter((p) => p.cat !== c); let at = -1; S.packing.forEach((p, i) => { if (p.cat === v) at = i; }); S.packing.splice(at + 1, 0, ...mv); } S.packing.forEach((p) => { if (p.cat === c) p.cat = v; }); if (S.ui.packCat === c) S.ui.packCat = v; save(); toast(merge ? `אוחד עם "${v}"` : 'השם עודכן ✓'); }
+      closeSheet(); render(); break;
+    }
+    case 'pack-cat-new-save': {
+      const v = ($('#pc-new')?.value || '').trim().slice(0, 40); if (!v) { toast('צריך שם לקטגוריה'); return; }
+      S.ui.packCat = v; S.ui.packNewCat = packCats().includes(v) ? '' : v; closeSheet(); render(); setTimeout(() => $('#pack-new')?.focus(), 50); break;
+    }
     case 'pack-reset': {
       if (!await ask({ title: 'לבטל את כל הסימונים?', text: 'כל הפריטים יסומנו כלא ארוזים.', ok: 'איפוס', icon: '🎒', danger: false })) return;
       const was = S.packing.map((p) => p.on); S.packing.forEach((p) => (p.on = false)); save(); render(); undoToast('הסימונים אופסו', () => { S.packing.forEach((p, i) => (p.on = was[i])); }); break;
@@ -1699,6 +1724,10 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.actChange === 'conv-cur') { S.conv.cur = el.value; save(); render(); }
+  if (el.dataset.actChange === 'pack-cat') {
+    if (el.value === '__new') { el.value = packCurCat(); sheet(`<h2>➕ קטגוריה חדשה</h2><input id="pc-new" placeholder="למשל: ציוד צילום" maxlength="40" enterkeyhint="done" data-enter="pack-cat-new-save"><button class="btn" style="margin-top:16px" data-act="pack-cat-new-save">יצירה</button>`); setTimeout(() => $('#pc-new')?.focus(), 60); }
+    else { S.ui.packCat = el.value; save(); }
+  }
   if (el.dataset.ap) { openAirport(el.dataset.ap, true); return; }
   if (el.dataset.calcSel) { calcState()[el.dataset.calcSel] = el.value; save(); render(); }
   if (el.dataset.calcChk) { calcState()[el.dataset.calcChk] = el.checked; save(); render(); }

@@ -479,3 +479,10 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .ap-chips .chip { padding: 6px 11px; font-size: 13px; }
 .ap-tip { font-size: 13px; margin: 10px 0 0; }
 .btn.disabled { opacity: .45; pointer-events: none; }
+
+/* packing: category picker + rename */
+.pack-cat-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
+.pack-cat-line select { flex: 1; padding: 8px 10px; }
+.pack-cat-h { display: flex; align-items: center; justify-content: space-between; }
+.pack-cat-h .cat-edit { background: none; border: 0; font-size: 14px; padding: 4px 8px; cursor: pointer; opacity: .7; }
+.pack-cat-h .cat-edit:active { opacity: 1; transform: scale(.9); }
