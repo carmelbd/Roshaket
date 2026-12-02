@@ -4,7 +4,7 @@
 
 const KEY = 'trip-pocket-v1';
 let verTaps = 0;
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
 // Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
@@ -858,6 +858,27 @@ function setBackdrop() {
 // logo + name, always visible at the top
 const BRAND = `<button class="brand" data-act="tab" data-tab="home" aria-label="ראש שקט – לעמוד הבית"><img class="brand-ic" src="icons/roshaket-180.png?v=2" alt=""><img class="brand-name" src="img/logo-name.png" alt="roshaket"></button>`;
 
+// ---------- the app moved to roshaket.app: banner + carry the trips over in the link ----------
+const NEW_HOME = 'https://roshaket.app/';
+function moveBanner() {
+  if (+localStorage.getItem('rs-move-hide') > Date.now()) return '';
+  return `<div class="move-banner"><div class="mb-t">✨ ראש שקט עבר לכתובת חדשה</div><div class="mb-x">חדש שם: התחברות עם גוגל, הטיולים נשמרים בחשבון ומסתנכרנים בין הטלפון למחשב, ועוד פיצ'רים חדשים. הכפתור מעביר איתך את כל הטיולים.</div><div class="mb-b"><button class="btn" data-act="move-go">מעבר לאתר החדש ←</button><button class="mb-close" data-act="move-hide" aria-label="הסתרה">✕</button></div></div>`;
+}
+async function packMove() {
+  const o = clone(S); delete o.rates; delete o.weather;
+  const raw = new TextEncoder().encode(JSON.stringify(o));
+  let bytes = raw, tag = 'j';
+  if (window.CompressionStream) { try { bytes = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); tag = 'g'; } catch (e) { bytes = raw; tag = 'j'; } }
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return tag + '.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function moveGo() {
+  track('move-to-new-site');
+  let url = NEW_HOME;
+  if (S.trip || Object.keys(S.trips || {}).length) { try { url += '#move=' + await packMove(); } catch (e) {} }
+  const w = window.open(url, '_blank'); if (!w) location.href = url;
+}
+
 function render() {
   const root = $('#app');
   setBackdrop();
@@ -867,7 +888,7 @@ function render() {
   const y = tab === render.lastTab ? window.scrollY : 0;
   const nTrips = Object.keys(S.trips || {}).length + 1;
   root.innerHTML = `<header class="topbar">${BRAND}<span class="grow"></span><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button><button class="icon-btn" data-act="settings" aria-label="הגדרות"><span class="gear">⚙️</span></button></header>
-    <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${tab === 'summary' ? viewSummary() : VIEWS[tab][2]()}`;
+    <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${tab === 'home' ? moveBanner() : ''}${tab === 'summary' ? viewSummary() : VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
   tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab || (tab === 'summary' && k === 'plan') ? 'active' : ''}" data-act="tab" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;
   window.scrollTo(0, y); render.lastTab = tab;
@@ -1508,6 +1529,8 @@ document.addEventListener('click', async (e) => {
     case 'sum-share': shareSummary(); break;
     case 'sum-text': { const t = summaryText(); if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} } else { try { await navigator.clipboard.writeText(t); toast('הועתק ✓'); } catch (e) { toast('לא הצלחתי להעתיק'); } } break; }
     case 'share-send': shareTrip(); break;
+    case 'move-go': moveGo(); break;
+    case 'move-hide': localStorage.setItem('rs-move-hide', Date.now() + 3 * 864e5); render(); break;
     case 'recv-who': { RECV.who = el.dataset.id || null; document.querySelectorAll('[data-act="recv-who"]').forEach((b) => b.classList.toggle('on', b === el)); const p = RECV.who && RECV.j.trip.people.find((x) => x.id === RECV.who); if (p) $('#rv-name').value = p.name; else if (!el.dataset.id) { $('#rv-name').value = ''; $('#rv-name').focus(); } break; }
     case 'recv-go': { const nm = $('#rv-name').value.trim(); if (!nm) { toast('מה השם שלך?'); $('#rv-name').focus(); return; } applyReceived(nm, RECV.who); break; }
     // plan
