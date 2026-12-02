@@ -4,7 +4,7 @@
 
 const KEY = 'trip-pocket-v1';
 let verTaps = 0;
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
 // Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
@@ -862,7 +862,7 @@ const BRAND = `<button class="brand" data-act="tab" data-tab="home" aria-label="
 const NEW_HOME = 'https://roshaket.app/';
 function moveBanner() {
   if (+localStorage.getItem('rs-move-hide') > Date.now()) return '';
-  return `<div class="move-banner"><div class="mb-t">✨ ראש שקט עבר לכתובת חדשה</div><div class="mb-x">חדש שם: התחברות עם גוגל, הטיולים נשמרים בחשבון ומסתנכרנים בין הטלפון למחשב, ועוד פיצ'רים חדשים. הכפתור מעביר איתך את כל הטיולים.</div><div class="mb-b"><button class="btn" data-act="move-go">מעבר לאתר החדש ←</button><button class="mb-close" data-act="move-hide" aria-label="הסתרה">✕</button></div></div>`;
+  return `<div class="move-banner"><div class="mb-t">✨ ראש שקט עבר לכתובת חדשה</div><div class="mb-x">חדש שם: התחברות עם גוגל, הטיולים נשמרים בחשבון ומסתנכרנים בין הטלפון למחשב, ועוד פיצ'רים חדשים. הכפתור מסביר איך עוברים, ומעביר איתך את כל הטיולים.</div><div class="mb-b"><button class="btn" data-act="move-go">מעבר לאתר החדש ←</button><button class="mb-close" data-act="move-hide" aria-label="הסתרה">✕</button></div></div>`;
 }
 async function packMove() {
   const o = clone(S); delete o.rates; delete o.weather;
@@ -872,10 +872,29 @@ async function packMove() {
   let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return tag + '.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-async function moveGo() {
+function moveSheet() {
+  prepMove();
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), android = /Android/.test(navigator.userAgent);
+  const add = ios ? 'בספארי לוחצים על כפתור השיתוף <b>⬆️</b> ואז <b>"הוסף למסך הבית"</b>'
+    : android ? 'בכרום לוחצים על התפריט <b>⋮</b> למעלה ואז <b>"התקנת אפליקציה"</b> או <b>"הוספה למסך הבית"</b>'
+    : 'בדפדפן לוחצים על סמל ההתקנה בשורת הכתובת, או בטלפון: שיתוף ⬆️ ← "הוסף למסך הבית"';
+  sheet(`<h2>✨ עוברים לאפליקציה החדשה</h2>
+    <p class="muted" style="margin:0 0 12px">לוקח דקה, והטיולים שלך עוברים איתך.</p>
+    <ol class="move-steps">
+      <li><b>פותחים את האתר החדש</b> בכפתור למטה. הוא יציע להעביר את הטיולים – מאשרים.</li>
+      <li><b>מוסיפים למסך הבית:</b> ${add}.</li>
+      <li><b>מתחברים עם Google</b> – ככה הטיולים נשמרים בחשבון ולא הולכים לאיבוד, גם אם מחליפים טלפון.</li>
+      <li><b>מוחקים את האייקון הישן:</b> לחיצה ארוכה עליו ← <b>"הסר אפליקציה"</b> / <b>"מחק"</b>. רק אחרי שראית שהטיולים מופיעים באתר החדש.</li>
+    </ol>
+    <p class="muted" style="margin:10px 0 0;font-size:13px">📎 מסמכים ותמונות שהעלית לא עוברים אוטומטית – כדאי לשמור אותם שוב באתר החדש.</p>
+    <button class="btn" style="margin-top:16px" data-act="move-open">פתיחת האתר החדש ←</button>`);
+}
+// the trips are packed when the sheet opens, so the click opens the new site right away (no popup blocking)
+let movePacked = '';
+function prepMove() { movePacked = ''; if (S.trip || Object.keys(S.trips || {}).length) packMove().then((p) => (movePacked = p)).catch(() => {}); }
+function moveGo() {
   track('move-to-new-site');
-  let url = NEW_HOME;
-  if (S.trip || Object.keys(S.trips || {}).length) { try { url += '#move=' + await packMove(); } catch (e) {} }
+  const url = NEW_HOME + (movePacked ? '#move=' + movePacked : '');
   const w = window.open(url, '_blank'); if (!w) location.href = url;
 }
 
@@ -1529,7 +1548,8 @@ document.addEventListener('click', async (e) => {
     case 'sum-share': shareSummary(); break;
     case 'sum-text': { const t = summaryText(); if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} } else { try { await navigator.clipboard.writeText(t); toast('הועתק ✓'); } catch (e) { toast('לא הצלחתי להעתיק'); } } break; }
     case 'share-send': shareTrip(); break;
-    case 'move-go': moveGo(); break;
+    case 'move-go': moveSheet(); break;
+    case 'move-open': closeSheet(); moveGo(); break;
     case 'move-hide': localStorage.setItem('rs-move-hide', Date.now() + 3 * 864e5); render(); break;
     case 'recv-who': { RECV.who = el.dataset.id || null; document.querySelectorAll('[data-act="recv-who"]').forEach((b) => b.classList.toggle('on', b === el)); const p = RECV.who && RECV.j.trip.people.find((x) => x.id === RECV.who); if (p) $('#rv-name').value = p.name; else if (!el.dataset.id) { $('#rv-name').value = ''; $('#rv-name').focus(); } break; }
     case 'recv-go': { const nm = $('#rv-name').value.trim(); if (!nm) { toast('מה השם שלך?'); $('#rv-name').focus(); return; } applyReceived(nm, RECV.who); break; }
