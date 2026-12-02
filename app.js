@@ -4,7 +4,7 @@
 
 const KEY = 'trip-pocket-v1';
 let verTaps = 0;
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
 // Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
@@ -123,7 +123,7 @@ function undoToast(msg, restore) {
 }
 
 // ---------- multiple trips ----------
-const TRIP_KEYS = ['trip', 'itinerary', 'packing', 'flight', 'expenses', 'people', 'notes', 'calc', 'myTips', 'phrasesMine', 'weather', 'places', 'review'];
+const TRIP_KEYS = ['trip', 'itinerary', 'packing', 'flight', 'expenses', 'people', 'notes', 'calc', 'myTips', 'phrasesMine', 'weather', 'places', 'review', 'highlights'];
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 function tripSnap() { const o = {}; TRIP_KEYS.forEach((k) => (o[k] = clone(S[k]) ?? null)); return o; }
 function clearTripKeys() { const b = blank(); TRIP_KEYS.forEach((k) => { if (k in b) S[k] = b[k]; else delete S[k]; }); }
@@ -319,7 +319,7 @@ async function addPhotos(files, extra) {
       await dbPut(ph, 'photos'); PHOTOS.push(ph); n++;
     } catch (e) {}
   }
-  render(); if (extra && extra.place && $('#sheet') && $('#pl-review')) placeSheet(extra.place); toast(n ? `${n} תמונות נשמרו ✓` : 'לא הצלחתי לשמור');
+  render(); if (extra && extra.place && $('#sheet') && $('#pl-review')) placeSheet(extra.place); if (extra && extra.hl && $('#sheet')) openHlEdit(extra.hl[0]); toast(n ? `${n} תמונות נשמרו ✓` : 'לא הצלחתי לשמור');
 }
 
 // ---------- maps / navigation ----------
@@ -579,6 +579,7 @@ function viewHome() {
     <div class="hero"><div class="flag">${d.flag}</div><h2>${esc(d.city)}</h2>
       <div class="sub">${esc(d.country)}${d.country ? ' · ' : ''}${fmtD(days[0])}–${fmtD(days[days.length - 1])} · ${t.people} ${t.people === 1 ? 'נוסע' : 'נוסעים'}</div>
       <div class="count"><b>${big}</b><span>${small}</span></div></div>
+    ${hlRow()}
     <div class="quick">
       <button data-act="docs-seg" data-k="docs"><span>🎫</span>כרטיסים</button>
       <button data-act="docs-seg" data-k="gallery"><span>📸</span>גלריה</button>
@@ -634,6 +635,76 @@ function viewPack() {
 }
 
 const docsSeg = () => `<div class="seg"><button class="${S.ui.docs !== 'gallery' ? 'on' : ''}" data-act="docs-seg" data-k="docs">🎫 מסמכים וטיסה</button><button class="${S.ui.docs === 'gallery' ? 'on' : ''}" data-act="docs-seg" data-k="gallery">📸 גלריה</button></div>`;
+// ---------- highlights: Instagram-style circles of trip moments on the home screen ----------
+const HL_EMOJI = ['🍕', '🏛️', '🤩', '🌅', '🛍️', '🍷', '☕', '🎉', '🏖️', '🚶', '❤️', '📸'];
+function highlights() { if (!Array.isArray(S.highlights)) S.highlights = [{ id: uid(), name: 'אוכל', emoji: '🍕' }, { id: uid(), name: 'מקומות', emoji: '🏛️' }, { id: uid(), name: 'רגעים', emoji: '🤩' }]; return S.highlights; }
+const hlById = (id) => highlights().find((h) => h.id === id);
+const hlPhotos = (id) => PHOTOS.filter((p) => (p.hl || []).includes(id)).sort((a, b) => a.taken - b.taken);
+function hlCover(h) { const ps = hlPhotos(h.id); return ps.find((p) => p.id === h.cover) || ps[0] || null; }
+function hlRow() {
+  const hs = highlights(), any = hs.some((h) => hlPhotos(h.id).length);
+  return `<div class="hl-row">${hs.map((h) => { const c = hlCover(h); return `<button class="hl ${c ? '' : 'empty'}" data-act="hl-open" data-id="${h.id}"><span class="ring">${c ? `<img src="${c.thumb}" alt="">` : `<em>${h.emoji}</em>`}</span><b>${esc(h.name)}</b></button>`; }).join('')}<button class="hl add" data-act="hl-new" aria-label="היילייט חדש"><span class="ring"><em>+</em></span><b>חדש</b></button></div>${any ? '' : '<p class="hl-hint">✨ לוחצים על עיגול ומוסיפים את הרגעים הכי טובים מהטיול</p>'}`;
+}
+function openHlEdit(id, focusName) {
+  const h = hlById(id); if (!h) return;
+  const nm = $('#hl-name'); if (nm && nm.dataset.id === id && nm.value.trim()) h.name = nm.value.trim().slice(0, 24);
+  const ps = hlPhotos(id), c = hlCover(h);
+  sheet(`<h2>${h.emoji} ${esc(h.name)}</h2>
+    <label>שם</label><input id="hl-name" data-id="${id}" value="${esc(h.name)}" maxlength="24" enterkeyhint="done" data-enter="hl-save" data-d="${id}">
+    <div class="hl-emojis">${HL_EMOJI.map((e) => `<button class="${e === h.emoji ? 'on' : ''}" data-act="hl-emoji" data-id="${id}" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="grid2"><label class="btn small hl-src">📷 מהטלפון<input type="file" accept="image/*" multiple hidden data-hl-photos="${id}"></label><button class="btn secondary small hl-src" data-act="hl-pick" data-id="${id}"${PHOTOS.length ? '' : ' disabled'}>🖼️ מהגלריה</button></div>
+    ${ps.length ? `<div class="hl-grid">${ps.map((p) => `<div class="hl-th ${c && c.id === p.id ? 'cover' : ''}"><img src="${p.thumb}" alt="" data-act="hl-cover" data-id="${id}" data-p="${p.id}"><button class="x" data-act="hl-rm" data-id="${id}" data-p="${p.id}" aria-label="להוציא מההיילייט">✕</button></div>`).join('')}</div><p class="muted" style="font-size:13px;margin:0">${ps.length} תמונות · לוחצים על תמונה כדי שהיא תופיע בעיגול</p>`
+      : '<p class="muted" style="text-align:center;margin:16px 0 4px">עוד אין כאן תמונות. אפשר להוסיף מהטלפון או מהגלריה של הטיול.</p>'}
+    <button class="btn" style="margin-top:16px" data-act="hl-save" data-id="${id}">${ps.length ? '▶️ שמירה וצפייה' : 'שמירה'}</button>
+    <button class="btn danger-text" style="margin-top:6px;background:none" data-act="hl-del" data-id="${id}">🗑️ מחיקת ההיילייט</button>`);
+  if (focusName) setTimeout(() => { const i = $('#hl-name'); if (i) { i.focus(); i.select(); } }, 80);
+}
+function openHlPick(id) {
+  const h = hlById(id); if (!h) return;
+  const all = PHOTOS.slice().sort((a, b) => b.taken - a.taken);
+  sheet(`<h2>🖼️ לבחור תמונות ל"${esc(h.name)}"</h2><div class="hl-grid">${all.map((p) => `<button class="hl-th pick ${(p.hl || []).includes(id) ? 'on' : ''}" data-act="hl-pick-tog" data-p="${p.id}"><img src="${p.thumb}" alt=""></button>`).join('')}</div>
+    <button class="btn" style="margin-top:14px" data-act="hl-pick-save" data-id="${id}">שמירה</button>`);
+}
+async function hlSetPhoto(ph, id, on) { const a = new Set(ph.hl || []); on ? a.add(id) : a.delete(id); ph.hl = [...a]; await dbPut(ph, 'photos'); }
+function openStory(id, start = 0) {
+  const h = hlById(id), ps = hlPhotos(id); if (!h || !ps.length) return;
+  closeStory();
+  const c = hlCover(h), el = document.createElement('div'); el.className = 'story'; el.id = 'story';
+  el.innerHTML = `<img class="st-bg" alt=""><div class="st-img"><img alt=""></div>
+    <div class="st-bars">${ps.map(() => '<i><b></b></i>').join('')}</div>
+    <div class="st-top"><span class="st-av">${c ? `<img src="${c.thumb}" alt="">` : h.emoji}</span><b>${esc(h.name)}</b><span class="st-date"></span><button class="st-edit" data-act="story-edit" data-id="${id}" aria-label="עריכה">✏️</button><button data-act="story-close" aria-label="סגירה">✕</button></div>
+    <div class="st-cap"></div><button class="st-prev" aria-label="הקודמת"></button><button class="st-next" aria-label="הבאה"></button>`;
+  document.body.appendChild(el);
+  const DUR = 5000, bars = [...el.querySelectorAll('.st-bars b')];
+  let idx = Math.min(start, ps.length - 1), url = '', t0 = 0, done = 0, held = false, downAt = 0, raf = 0;
+  const show = () => {
+    if (url) URL.revokeObjectURL(url);
+    const p = ps[idx]; url = URL.createObjectURL(p.blob);
+    el.querySelector('.st-img img').src = url; el.querySelector('.st-bg').src = p.thumb;
+    el.querySelector('.st-cap').innerHTML = p.caption ? `<span>${esc(p.caption)}</span>` : '';
+    el.querySelector('.st-date').textContent = new Date(p.taken).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' });
+    bars.forEach((b, i) => (b.style.width = i < idx ? '100%' : '0'));
+    done = 0; t0 = performance.now();
+  };
+  const go = (d) => { const n = idx + d; if (n < 0) { idx = 0; show(); return; } if (n >= ps.length) { closeStory(); return; } idx = n; show(); };
+  const tick = (now) => {
+    if (el._dead) return;
+    if (!held) done += now - t0; t0 = now;
+    bars[idx].style.width = Math.min(100, (done / DUR) * 100) + '%';
+    if (done >= DUR) go(1);
+    raf = requestAnimationFrame(tick);
+  };
+  const down = () => { held = true; downAt = Date.now(); }, up = () => { held = false; };
+  el.querySelector('.st-prev').addEventListener('click', () => { if (Date.now() - downAt < 350) go(-1); });
+  el.querySelector('.st-next').addEventListener('click', () => { if (Date.now() - downAt < 350) go(1); });
+  let y0 = null;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('.st-prev,.st-next')) down(); y0 = e.clientY; });
+  el.addEventListener('pointerup', (e) => { up(); if (y0 != null && e.clientY - y0 > 90) closeStory(); y0 = null; });
+  el.addEventListener('pointercancel', () => { up(); y0 = null; });
+  el._close = () => { el._dead = true; cancelAnimationFrame(raf); if (url) URL.revokeObjectURL(url); el.classList.add('out'); setTimeout(() => el.remove(), 180); el.id = ''; };
+  show(); raf = requestAnimationFrame(tick);
+}
+function closeStory() { const s = $('#story'); if (s) s._close(); }
 function viewGallery() {
   const g = S.ui.gal || 'all';
   const list = PHOTOS.filter((p) => g === 'all' || (g === 'star' ? p.star : !p.star)).sort((a, b) => b.taken - a.taken);
@@ -1081,7 +1152,7 @@ function openPhoto(id) {
   const ph = PHOTOS.find((x) => x.id === id); if (!ph) return;
   const url = URL.createObjectURL(ph.blob);
   const el = document.createElement('div'); el.className = 'viewer'; el.id = 'viewer'; el.dataset.url = url;
-  el.innerHTML = `<div class="vbar"><button data-act="close-viewer">✕</button><button data-act="photo-star" data-id="${id}">${ph.star ? '⭐ חשובה' : '☆ חשובה'}</button><button data-act="photo-share" data-id="${id}">⬆️ שמירה / שיתוף</button><button data-act="photo-del" data-id="${id}">🗑️</button></div>
+  el.innerHTML = `<div class="vbar"><button data-act="close-viewer">✕</button><button data-act="photo-star" data-id="${id}">${ph.star ? '⭐ חשובה' : '☆ חשובה'}</button><button data-act="photo-hl" data-id="${id}">✨ להיילייט</button><button data-act="photo-share" data-id="${id}">⬆️ שמירה / שיתוף</button><button data-act="photo-del" data-id="${id}">🗑️</button></div>
     <div class="vbody" style="background:#000"><img src="${url}" alt=""></div>
     <div style="padding:10px 14px calc(var(--safe-bottom) + 12px)"><input id="ph-caption" data-id="${id}" value="${esc(ph.caption)}" placeholder="✍️ להוסיף כיתוב..." style="background:#1c2028;color:#fff;border-color:#333"><div style="color:#9aa3b2;font-size:12px;margin-top:6px;text-align:center">${new Date(ph.taken).toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</div></div>`;
   document.body.appendChild(el); enablePinch(el.querySelector('.vbody img'));
@@ -1575,6 +1646,45 @@ document.addEventListener('click', async (e) => {
     // docs
     case 'doc-open': openDoc(el.dataset.id); break;
     case 'close-viewer': closeViewer(); break;
+    // highlights
+    case 'hl-open': { save(); const id = el.dataset.id; if (hlPhotos(id).length) openStory(id); else openHlEdit(id); break; }
+    case 'hl-new': { const h = { id: uid(), name: 'חדש', emoji: '📸' }; highlights().push(h); save(); render(); openHlEdit(h.id, true); break; }
+    case 'hl-emoji': { const h = hlById(el.dataset.id); if (!h) return; h.emoji = el.dataset.e; save(); openHlEdit(h.id); render(); break; }
+    case 'hl-cover': { const h = hlById(el.dataset.id); if (!h) return; h.cover = el.dataset.p; save(); openHlEdit(h.id); render(); toast('זו התמונה שבעיגול ✓'); break; }
+    case 'hl-rm': { const ph = PHOTOS.find((x) => x.id === el.dataset.p); if (!ph) return; await hlSetPhoto(ph, el.dataset.id, false); openHlEdit(el.dataset.id); render(); toast('הוצאה מההיילייט (נשארת בגלריה)'); break; }
+    case 'hl-pick': { const nm = $('#hl-name'), h = hlById(el.dataset.id); if (h && nm && nm.value.trim()) { h.name = nm.value.trim().slice(0, 24); save(); } openHlPick(el.dataset.id); break; }
+    case 'hl-pick-tog': el.classList.toggle('on'); break;
+    case 'hl-pick-save': {
+      const id = el.dataset.id, on = new Set([...document.querySelectorAll('.hl-th.pick.on')].map((b) => b.dataset.p));
+      for (const ph of PHOTOS) { const has = (ph.hl || []).includes(id); if (has !== on.has(ph.id)) await hlSetPhoto(ph, id, on.has(ph.id)); }
+      render(); openHlEdit(id); break;
+    }
+    case 'hl-save': {
+      const id = el.dataset.id || el.dataset.d, h = hlById(id); if (!h) return;
+      const v = ($('#hl-name')?.value || '').trim().slice(0, 24); if (v) h.name = v;
+      save(); closeSheet(); render(); if (hlPhotos(id).length) openStory(id); break;
+    }
+    case 'hl-del': {
+      const h = hlById(el.dataset.id); if (!h) return;
+      const n = hlPhotos(h.id).length;
+      if (!await ask({ title: `למחוק את "${h.name}"?`, text: n ? `${n} התמונות יישארו בגלריה.` : '' })) return;
+      const i = S.highlights.indexOf(h), phs = hlPhotos(h.id);
+      S.highlights.splice(i, 1); for (const ph of phs) await hlSetPhoto(ph, h.id, false);
+      save(); closeSheet(); render();
+      undoToast('ההיילייט נמחק', async () => { S.highlights.splice(i, 0, h); for (const ph of phs) await hlSetPhoto(ph, h.id, true); }); break;
+    }
+    case 'story-close': closeStory(); break;
+    case 'story-edit': { const id = el.dataset.id; closeStory(); openHlEdit(id); break; }
+    case 'photo-hl': {
+      const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (!ph) return;
+      sheet(`<h2>✨ להוסיף להיילייט</h2><p class="muted" style="margin-top:0">אפשר לבחור כמה</p>${highlights().map((h) => `<button class="hl-opt ${(ph.hl || []).includes(h.id) ? 'on' : ''}" data-act="photo-hl-tog" data-id="${ph.id}" data-h="${h.id}"><span>${h.emoji}</span><b>${esc(h.name)}</b><i>${(ph.hl || []).includes(h.id) ? '✓' : ''}</i></button>`).join('')}<button class="btn" style="margin-top:12px" data-act="close-sheet">סיום</button>`);
+      $('#sheet').classList.add('over-viewer'); break;
+    }
+    case 'photo-hl-tog': {
+      const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (!ph) return;
+      const on = !(ph.hl || []).includes(el.dataset.h); await hlSetPhoto(ph, el.dataset.h, on); save();
+      el.classList.toggle('on', on); el.querySelector('i').textContent = on ? '✓' : ''; render(); break;
+    }
     case 'doc-del': {
       const doc = DOCS.find((d) => d.id === el.dataset.id);
       if (!await ask({ title: 'למחוק את המסמך?', text: doc.name })) return;
@@ -1733,6 +1843,7 @@ document.addEventListener('change', (e) => {
   if (el.dataset.calcChk) { calcState()[el.dataset.calcChk] = el.checked; save(); render(); }
   if (el.hasAttribute('data-file') && el.files.length) { addFiles([...el.files]); el.value = ''; }
   if (el.hasAttribute('data-photos') && el.files.length) { addPhotos([...el.files]); el.value = ''; }
+  if (el.dataset.hlPhotos && el.files.length) { const id = el.dataset.hlPhotos, h = hlById(id), nm = $('#hl-name'); if (h && nm && nm.value.trim()) h.name = nm.value.trim().slice(0, 24); save(); addPhotos([...el.files], { hl: [id] }); el.value = ''; }
   if (el.id === 'ph-caption') { const ph = PHOTOS.find((x) => x.id === el.dataset.id); if (ph) { ph.caption = el.value.trim(); dbPut(ph, 'photos'); } }
   if (el.hasAttribute('data-import') && el.files[0]) importBackup(el.files[0]);
   if (el.hasAttribute('data-recv') && el.files[0]) { receiveTrip(el.files[0]); el.value = ''; }
