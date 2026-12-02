@@ -4,7 +4,7 @@
 
 const KEY = 'trip-pocket-v1';
 let verTaps = 0;
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 // Anonymous usage counts (no names, no trip details) → private dashboard at https://roshaket.goatcounter.com
 const GC = 'roshaket';
 // Feedback goes to a small Cloudflare Worker that holds the Telegram bot token (never in this public code) and forwards it to the owner
@@ -866,7 +866,7 @@ function render() {
   const d = dest(), tab = S.ui.tab in VIEWS || S.ui.tab === 'summary' ? S.ui.tab : 'home';
   const y = tab === render.lastTab ? window.scrollY : 0;
   const nTrips = Object.keys(S.trips || {}).length + 1;
-  root.innerHTML = `<header class="topbar">${BRAND}<span class="grow"></span><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button><button class="icon-btn" data-act="settings" aria-label="הגדרות">⚙️</button></header>
+  root.innerHTML = `<header class="topbar">${BRAND}<span class="grow"></span><button class="trip-pill" data-act="trips" aria-label="החלפת טיול">${d.flag} <b>${esc(d.city)}</b>${nTrips > 1 ? `<i>${nTrips}</i>` : ''}<span>▾</span></button><button class="icon-btn" data-act="settings" aria-label="הגדרות"><span class="gear">⚙️</span></button></header>
     <div class="page-title"><h1>${TITLES[tab](d)}</h1></div>${tab === 'summary' ? viewSummary() : VIEWS[tab][2]()}`;
   const tb = $('#tabbar'); tb.classList.remove('hidden');
   tb.innerHTML = `<div class="tabbar-inner">${Object.entries(VIEWS).map(([k, v]) => `<button class="tab ${k === tab || (tab === 'summary' && k === 'plan') ? 'active' : ''}" data-act="tab" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}><span class="ti" aria-hidden="true">${v[1]}</span>${v[0]}</button>`).join('')}</div>`;

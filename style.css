@@ -48,7 +48,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
   -webkit-backdrop-filter: blur(14px); display: flex; align-items: center; gap: 10px;
 }
 .topbar h1 { font-size: 26px; font-weight: 800; flex: 1; }
-.icon-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 19px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.icon-btn { width: 40px; height: 40px; padding: 0; line-height: 1; border-radius: 50%; background: var(--card); display: grid; place-items: center; font-size: 19px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .view { padding: 4px 16px 20px; }
 
 .tabbar {
@@ -486,3 +486,6 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .pack-cat-h { display: flex; align-items: center; justify-content: space-between; }
 .pack-cat-h .cat-edit { background: none; border: 0; font-size: 14px; padding: 4px 8px; cursor: pointer; opacity: .7; }
 .pack-cat-h .cat-edit:active { opacity: 1; transform: scale(.9); }
+
+/* the Apple gear emoji is drawn slightly left/up inside its box — nudge it to the true centre */
+.icon-btn .gear { display: block; transform: translate(1.5px, .6px); }
